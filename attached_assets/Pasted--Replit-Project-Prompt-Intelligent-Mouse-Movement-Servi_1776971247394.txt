@@ -1,0 +1,253 @@
+# Replit Project Prompt: Intelligent Mouse Movement Service
+
+## Project Overview
+
+Create a production-grade Windows 11 background service that prevents screen lock/hibernation through intelligent mouse movement simulation. This is not a simple "move mouse every X seconds" script - it's an architecturally sound system designed for real-world deployment with configurable behavior and smart activity detection.
+
+## Core Requirements
+
+### Functional Goals
+- Simulate subtle mouse movements to prevent screen lock
+- Run as a background service with minimal resource footprint
+- Detect actual user inactivity (don't interfere with active usage)
+- Support configurable behavior patterns
+- Provide monitoring/logging capabilities
+
+### Non-Functional Requirements
+- Clean architecture (SOLID principles)
+- Extensible design (strategy pattern for movement algorithms)
+- Secure configuration management (externalized configs)
+- Production-ready error handling
+- Comprehensive logging
+
+## Architecture Design
+
+### Layer 1: Control Layer (Core Logic)
+**Responsibilities:**
+- Schedule movement actions
+- Determine when to activate/deactivate
+- Manage movement strategies
+
+**Components:**
+```
+- ActivityDetector: Monitors user inactivity
+- MovementScheduler: Controls timing (randomized intervals)
+- StrategySelector: Chooses movement pattern based on context
+```
+
+### Layer 2: Action Layer (Input Simulation)
+**Responsibilities:**
+- Execute OS-level mouse movements
+- Abstract platform-specific APIs
+
+**Implementation Options (Progressive Enhancement):**
+
+**Phase 1 - MVP:** `java.awt.Robot`
+- Pros: Native Java, zero external dependencies
+- Cons: Limited, but sufficient for core functionality
+- Perfect starting point
+
+**Phase 2 - Enhanced:** `JNativeHook`
+- Adds: Real user inactivity detection
+- Enables: Context-aware activation
+
+**Phase 3 - Advanced:** `JNA + Windows API (SendInput)`
+- Provides: Most realistic input simulation
+- Enables: Enterprise-grade behavior
+
+### Layer 3: State Management
+**Responsibilities:**
+- Track last user interaction timestamp
+- Manage service state (active/paused/stopped)
+- Persist configuration
+- Handle logging
+
+### Layer 4: Interface (Optional but Recommended)
+**Options:**
+- CLI: Quick development/testing
+- System Tray: Best UX for background service
+- Local Web UI: Advanced configuration panel
+
+## Movement Strategies (Core Intelligence)
+
+### Strategy 1: Micro-Jitter (Recommended Default)
+```
+Move +1px → Wait 100ms → Move -1px
+Result: Imperceptible to user, prevents screen lock
+```
+
+### Strategy 2: Random Small Movement
+```
+Random direction within 5-10px radius
+Randomized timing: 40-90 seconds
+Return to origin gradually
+```
+
+### Strategy 3: Human-Like Curve (Advanced)
+```
+Bezier curve interpolation
+Natural acceleration/deceleration
+Mimics organic hand movement
+```
+
+### Strategy 4: Adaptive Pattern
+```
+Monitors active applications
+Adjusts behavior based on context
+Example: More subtle during video calls
+```
+
+## Implementation Phases
+
+### Phase 1: Foundation (Start Here)
+```java
+- Basic Robot implementation
+- Simple timer-based scheduler
+- Micro-jitter strategy
+- Console logging
+- Basic configuration file (YAML/Properties)
+```
+
+### Phase 2: Intelligence
+```java
+- User inactivity detection
+- Randomized intervals
+- Multiple movement strategies (pluggable)
+- Strategy selection logic
+```
+
+### Phase 3: Production Features
+```java
+- System tray integration
+- Start with Windows
+- Pause/Resume controls
+- Configuration UI
+- Comprehensive logging
+```
+
+### Phase 4: Enterprise Grade
+```java
+- JNA integration for realistic input
+- Multi-monitor support
+- Application context awareness
+- Performance optimization
+- Installer/deployment package
+```
+
+## Key Technical Considerations
+
+### Security & Permissions
+- Handle Windows User Account Control (UAC)
+- Antivirus false positive mitigation
+- Secure credential storage (if needed)
+
+### Edge Cases
+- Multi-monitor environments (coordinate translation)
+- Active vs inactive window detection
+- Conflict resolution with real mouse usage
+- Graceful degradation on permission errors
+
+### Performance
+- Minimal CPU usage (< 1%)
+- Low memory footprint (< 50MB)
+- Non-blocking operation
+- Efficient event handling
+
+## Configuration Schema (Example)
+
+```yaml
+movement:
+  strategy: "micro-jitter"  # micro-jitter | random-small | human-curve
+  interval:
+    min: 40000  # milliseconds
+    max: 90000
+  intensity: "subtle"  # subtle | moderate | visible
+
+detection:
+  inactivity_threshold: 30000  # ms before activation
+  check_interval: 5000
+
+logging:
+  level: "INFO"
+  file: "mouse-service.log"
+  max_size: "10MB"
+
+behavior:
+  pause_on_user_input: true
+  auto_start: true
+```
+
+## Success Criteria
+
+### Technical Excellence
+✅ Clean separation of concerns (layered architecture)
+✅ Strategy pattern for extensible movement algorithms
+✅ SOLID principles throughout
+✅ No hardcoded values (externalized configuration)
+✅ Comprehensive error handling
+✅ Production-grade logging
+
+### Functional Completeness
+✅ Prevents screen lock reliably
+✅ Doesn't interfere with normal usage
+✅ Configurable without code changes
+✅ Observable behavior (logs, status)
+
+### Professional Quality
+✅ Could be deployed in a corporate environment
+✅ Documented API and configuration
+✅ Clear separation between MVP and advanced features
+✅ Testable components
+
+## Differentiation from Amateur Solutions
+
+**Amateur Approach:**
+```java
+while(true) {
+    Thread.sleep(60000);
+    robot.mouseMove(x++, y++);
+}
+```
+
+**Professional Approach:**
+```java
+- Inactivity detection before activation
+- Randomized, unpredictable behavior
+- Pluggable strategy architecture
+- Graceful error recovery
+- Observable state management
+- Configuration-driven behavior
+```
+
+## Learning Objectives (Career Growth Path)
+
+This project teaches:
+1. **System Integration:** Java ↔ OS-level APIs
+2. **Architecture:** Clean layering, SOLID principles
+3. **State Management:** Background service patterns
+4. **Configuration:** Externalized, type-safe configs
+5. **Advanced Java:** JNI/JNA, native libraries
+6. **Production Thinking:** Logging, monitoring, deployment
+
+## Initial Setup Checklist
+
+- [ ] Java 17+ environment configured
+- [ ] Build tool selected (Maven/Gradle)
+- [ ] Project structure created (following clean architecture)
+- [ ] Base configuration file created
+- [ ] Logging framework integrated (SLF4J + Logback)
+- [ ] Robot-based movement prototype working
+- [ ] Basic scheduler implemented
+- [ ] First movement strategy functional
+
+## Expected Deliverables
+
+1. **Runnable JAR** with embedded configuration
+2. **README.md** with setup/usage instructions
+3. **Configuration template** (YAML/Properties)
+4. **Architecture diagram** (component relationships)
+5. **Strategy pattern implementation** (at least 2 strategies)
+
+---
+
+**Start Simple, Build Smart:** Begin with `java.awt.Robot` and basic timing. Then layer in intelligence (inactivity detection, strategy patterns, configuration). This approach teaches proper software evolution while delivering immediate value.
