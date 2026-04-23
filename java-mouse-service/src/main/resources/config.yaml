@@ -6,8 +6,21 @@
 
 movement:
   # Strategy used to generate movement.
-  # Options: micro-jitter | random-small | human-curve
+  # Options: micro-jitter | random-small | human-curve | mixed
+  #
+  # When set to "mixed", the service picks a child strategy at random per
+  # cycle according to the weights in `mix:` below. This makes the synthetic
+  # input harder to fingerprint than running a single algorithm on a loop.
+  # Omitting `mix:` while `strategy: "mixed"` falls back to equal weights
+  # across all three built-in strategies.
   strategy: "micro-jitter"
+  # Optional weighted rotation used only when `strategy: "mixed"`.
+  # Weights are positive numbers and are normalized internally, so any
+  # positive scale works (e.g. 1/2/1 ≡ 0.25/0.5/0.25).
+  # mix:
+  #   - { name: "micro-jitter", weight: 2 }
+  #   - { name: "random-small", weight: 1 }
+  #   - { name: "human-curve",  weight: 3 }
   interval:
     # Randomized scheduling window between movements (milliseconds).
     min: 40000

@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigLoaderTest {
 
@@ -52,6 +53,54 @@ class ConfigLoaderTest {
         assertFalse(config.behavior().pauseOnUserInput());
         assertFalse(config.behavior().autoStart());
         assertFalse(config.behavior().notifyOnStateChange());
+    }
+
+    @Test
+    void parsesMixedStrategyWithWeightedList() {
+        String yaml = """
+                movement:
+                  strategy: "mixed"
+                  mix:
+                    - { name: "micro-jitter", weight: 2 }
+                    - { name: "random-small", weight: 1 }
+                    - { name: "human-curve",  weight: 3 }
+                """;
+
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals("mixed", config.movement().strategy());
+        assertEquals(3, config.movement().mix().size());
+        assertEquals("micro-jitter", config.movement().mix().get(0).name());
+        assertEquals(2.0, config.movement().mix().get(0).weight());
+        assertEquals("human-curve", config.movement().mix().get(2).name());
+        assertEquals(3.0, config.movement().mix().get(2).weight());
+    }
+
+    @Test
+    void mixedWithoutMixListYieldsEmptyMix() {
+        String yaml = "movement:\n  strategy: \"mixed\"\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals("mixed", config.movement().strategy());
+        assertTrue(config.movement().mix().isEmpty());
+    }
+
+    @Test
+    void mixEntriesMissingNameAreIgnored() {
+        String yaml = """
+                movement:
+                  strategy: "mixed"
+                  mix:
+                    - { weight: 5 }
+                    - { name: "human-curve", weight: 1 }
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(1, config.movement().mix().size());
+        assertEquals("human-curve", config.movement().mix().get(0).name());
     }
 
     @Test

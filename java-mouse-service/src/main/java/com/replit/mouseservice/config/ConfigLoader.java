@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -101,8 +103,30 @@ public final class ConfigLoader {
         return new MovementConfig(
                 asString(map.get("strategy"), defaults.strategy()),
                 interval,
-                asString(map.get("intensity"), defaults.intensity())
+                asString(map.get("intensity"), defaults.intensity()),
+                parseMix(map.get("mix"))
         );
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<MovementConfig.WeightedStrategy> parseMix(Object value) {
+        if (!(value instanceof List<?> raw)) return List.of();
+        List<MovementConfig.WeightedStrategy> out = new ArrayList<>(raw.size());
+        for (Object item : raw) {
+            if (!(item instanceof Map<?, ?> m)) {
+                log.warn("Ignoring malformed 'mix' entry (expected mapping): {}", item);
+                continue;
+            }
+            Map<String, Object> entry = (Map<String, Object>) m;
+            String name = asString(entry.get("name"), null);
+            if (name == null || name.isBlank()) {
+                log.warn("Ignoring 'mix' entry with missing 'name': {}", entry);
+                continue;
+            }
+            double weight = asDouble(entry.get("weight"), 1.0);
+            out.add(new MovementConfig.WeightedStrategy(name.trim(), weight));
+        }
+        return out;
     }
 
     private static DetectionConfig parseDetection(Map<String, Object> map) {
@@ -150,6 +174,18 @@ public final class ConfigLoader {
         if (value instanceof String s && !s.isBlank()) {
             try {
                 return Long.parseLong(s.trim());
+            } catch (NumberFormatException ignored) {
+                // fall through
+            }
+        }
+        return fallback;
+    }
+
+    private static double asDouble(Object value, double fallback) {
+        if (value instanceof Number n) return n.doubleValue();
+        if (value instanceof String s && !s.isBlank()) {
+            try {
+                return Double.parseDouble(s.trim());
             } catch (NumberFormatException ignored) {
                 // fall through
             }

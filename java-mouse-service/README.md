@@ -76,7 +76,13 @@ defaults apply.
 
 ```yaml
 movement:
-  strategy: "micro-jitter"          # micro-jitter | random-small | human-curve
+  strategy: "micro-jitter"          # micro-jitter | random-small | human-curve | mixed
+  # Optional — only consulted when strategy: "mixed". Equal-weight default if
+  # omitted. Weights are positive numbers and normalized internally.
+  # mix:
+  #   - { name: "micro-jitter", weight: 2 }
+  #   - { name: "random-small", weight: 1 }
+  #   - { name: "human-curve",  weight: 3 }
   interval:
     min: 40000                      # ms — earliest next move
     max: 90000                      # ms — latest next move
@@ -107,9 +113,32 @@ behavior:
 | `micro-jitter`  | Move +1 px, wait 100 ms, move −1 px                                                           | Imperceptible         |
 | `random-small`  | Pick a random direction, step out 5–10 px in 3 hops, hold briefly, step back to origin in 3   | Visible if you watch  |
 | `human-curve`   | Sweep along an eased cubic Bezier arc 15–25 px out, dwell briefly, sweep back on a fresh arc | Looks like a real hand |
+| `mixed`         | Picks one of the above per cycle using the weights in `movement.mix`. Equal weights across all three if `mix` is omitted. | Varies per cycle |
 
 Add your own by implementing `MovementStrategy` and registering it in
 `StrategySelector`.
+
+#### Mixed-strategy rotation
+
+Running the same algorithm every cycle is the easiest signal for fingerprint
+heuristics to spot. Setting `strategy: "mixed"` rotates between strategies at
+random per cycle, weighted by `movement.mix`:
+
+```yaml
+movement:
+  strategy: "mixed"
+  mix:
+    - { name: "micro-jitter", weight: 2 }   # 2/6 ≈ 33% of cycles
+    - { name: "random-small", weight: 1 }   # 1/6 ≈ 17% of cycles
+    - { name: "human-curve",  weight: 3 }   # 3/6 = 50% of cycles
+```
+
+Notes:
+- Weights are positive numbers; any scale works (`1,2,1` ≡ `0.25,0.5,0.25`).
+- Entries with non-positive weights or unknown names are logged and skipped.
+- Omitting `mix` while `strategy: "mixed"` falls back to equal weights across
+  all three built-in strategies.
+- `mixed` cannot be nested inside its own `mix` list.
 
 ### Tuning detection back-off / resume
 
@@ -157,6 +186,8 @@ com.replit.mouseservice
 │   ├── MovementStrategy       # interface
 │   ├── MicroJitterStrategy
 │   ├── RandomSmallMovementStrategy
+│   ├── HumanCurveStrategy
+│   ├── MixedStrategy          # weighted per-cycle rotation
 │   └── StrategySelector       # config -> strategy mapping
 │
 └── control/                   # Layer 1 — orchestration
