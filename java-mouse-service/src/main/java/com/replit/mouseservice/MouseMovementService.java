@@ -137,4 +137,13 @@ public final class MouseMovementService {
     public LastActivityTracker activityTracker() {
         return activityTracker;
     }
+
+    /** Subscribe to state transitions. Useful for UI (tray notifications, etc). */
+    public void addStateChangeListener(ServiceStateManager.StateChangeListener listener) {
+        stateManager.addListener(listener);
+    }
+
+    public void removeStateChangeListener(ServiceStateManager.StateChangeListener listener) {
+        stateManager.removeListener(listener);
+    }
 }

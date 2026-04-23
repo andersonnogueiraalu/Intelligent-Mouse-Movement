@@ -33,3 +33,5 @@ behavior:
   pause_on_user_input: true
   # Auto-start movement loop when the service boots.
   auto_start: true
+  # Show a tray balloon/toast whenever the service flips between Active and Paused.
+  notify_on_state_change: true

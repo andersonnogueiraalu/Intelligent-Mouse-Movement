@@ -129,7 +129,8 @@ public final class ConfigLoader {
         if (map == null) return defaults;
         return new BehaviorConfig(
                 asBool(map.get("pause_on_user_input"), defaults.pauseOnUserInput()),
-                asBool(map.get("auto_start"), defaults.autoStart())
+                asBool(map.get("auto_start"), defaults.autoStart()),
+                asBool(map.get("notify_on_state_change"), defaults.notifyOnStateChange())
         );
     }
 

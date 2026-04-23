@@ -2,6 +2,7 @@ package com.replit.mouseservice.ui;
 
 import com.replit.mouseservice.MouseMovementService;
 import com.replit.mouseservice.state.ServiceState;
+import com.replit.mouseservice.state.ServiceStateManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,6 +21,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.Optional;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 /**
@@ -44,22 +46,29 @@ public final class SystemTrayUi {
     private final TrayIcon trayIcon;
     private final MenuItem pauseResumeItem;
     private final Timer refreshTimer;
+    private final boolean notifyOnStateChange;
+    private final ServiceStateManager.StateChangeListener stateListener;
 
     private SystemTrayUi(MouseMovementService service,
                          File logFile,
                          Runnable quitAction,
                          SystemTray tray,
                          TrayIcon trayIcon,
-                         MenuItem pauseResumeItem) {
+                         MenuItem pauseResumeItem,
+                         boolean notifyOnStateChange) {
         this.service = service;
         this.logFile = logFile;
         this.quitAction = quitAction;
         this.tray = tray;
         this.trayIcon = trayIcon;
         this.pauseResumeItem = pauseResumeItem;
+        this.notifyOnStateChange = notifyOnStateChange;
 
         this.refreshTimer = new Timer(TOOLTIP_REFRESH_MS, e -> refresh());
         this.refreshTimer.setRepeats(true);
+
+        this.stateListener = (previous, next) ->
+                SwingUtilities.invokeLater(() -> onStateChanged(previous, next));
     }
 
     /**
@@ -70,6 +79,17 @@ public final class SystemTrayUi {
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction) {
+        return install(service, logFile, quitAction, true);
+    }
+
+    /**
+     * Try to install a tray icon, controlling whether transition notifications
+     * (Active &lt;-&gt; Paused balloons/toasts) are shown.
+     */
+    public static Optional<SystemTrayUi> install(MouseMovementService service,
+                                                 File logFile,
+                                                 Runnable quitAction,
+                                                 boolean notifyOnStateChange) {
         if (GraphicsEnvironmentChecker.isHeadless()) {
             log.info("Headless JVM detected — skipping system tray UI.");
             return Optional.empty();
@@ -94,7 +114,8 @@ public final class SystemTrayUi {
         TrayIcon trayIcon = new TrayIcon(icon, APP_NAME, menu);
         trayIcon.setImageAutoSize(true);
 
-        SystemTrayUi ui = new SystemTrayUi(service, logFile, quitAction, tray, trayIcon, pauseResume);
+        SystemTrayUi ui = new SystemTrayUi(
+                service, logFile, quitAction, tray, trayIcon, pauseResume, notifyOnStateChange);
 
         pauseResume.addActionListener(e -> ui.togglePauseResume());
         openLog.addActionListener(e -> ui.openLogFile());
@@ -109,15 +130,48 @@ public final class SystemTrayUi {
 
         ui.refresh();
         ui.refreshTimer.start();
-        log.info("System tray icon installed.");
+        service.addStateChangeListener(ui.stateListener);
+        log.info("System tray icon installed (notifications {}).",
+                notifyOnStateChange ? "enabled" : "disabled");
         return Optional.of(ui);
     }
 
     /** Remove the tray icon and stop the refresh timer. Safe to call twice. */
     public void uninstall() {
         refreshTimer.stop();
+        service.removeStateChangeListener(stateListener);
         tray.remove(trayIcon);
         log.debug("System tray icon removed.");
+    }
+
+    // --- state-change notifications -------------------------------------
+
+    void onStateChanged(ServiceState previous, ServiceState next) {
+        refresh();
+        if (!notifyOnStateChange) {
+            return;
+        }
+        // Only notify on Active <-> Paused flips. Startup/shutdown transitions
+        // (anything involving STOPPED) are intentionally silent.
+        if (!isActivePausedFlip(previous, next)) {
+            return;
+        }
+        switch (next) {
+            case PAUSED -> trayIcon.displayMessage(
+                    APP_NAME,
+                    "Paused — user activity detected.",
+                    TrayIcon.MessageType.INFO);
+            case ACTIVE -> trayIcon.displayMessage(
+                    APP_NAME,
+                    "Resumed — no recent user activity.",
+                    TrayIcon.MessageType.INFO);
+            default -> { /* unreachable given the guard above */ }
+        }
+    }
+
+    private static boolean isActivePausedFlip(ServiceState previous, ServiceState next) {
+        return (previous == ServiceState.ACTIVE && next == ServiceState.PAUSED)
+                || (previous == ServiceState.PAUSED && next == ServiceState.ACTIVE);
     }
 
     // --- menu actions ----------------------------------------------------

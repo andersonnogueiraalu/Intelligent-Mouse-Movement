@@ -30,6 +30,7 @@ class ConfigLoaderTest {
                 behavior:
                   pause_on_user_input: false
                   auto_start: false
+                  notify_on_state_change: false
                 """;
 
         AppConfig config = ConfigLoader.parse(
@@ -48,6 +49,7 @@ class ConfigLoaderTest {
 
         assertFalse(config.behavior().pauseOnUserInput());
         assertFalse(config.behavior().autoStart());
+        assertFalse(config.behavior().notifyOnStateChange());
     }
 
     @Test
