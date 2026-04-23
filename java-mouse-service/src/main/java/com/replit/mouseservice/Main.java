@@ -3,8 +3,13 @@ package com.replit.mouseservice;
 import com.replit.mouseservice.config.AppConfig;
 import com.replit.mouseservice.config.ConfigLoader;
 import com.replit.mouseservice.config.LoggingConfigurer;
+import com.replit.mouseservice.ui.SystemTrayUi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.io.File;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * Process entry point. Loads configuration, builds the service, and blocks
@@ -34,22 +39,44 @@ public final class Main {
 
         MouseMovementService service = MouseMovementService.create(config);
 
+        CountDownLatch shutdownLatch = new CountDownLatch(1);
+
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             log.info("Shutdown signal received — stopping service.");
             service.stop();
+            shutdownLatch.countDown();
         }, "mouse-service-shutdown"));
 
+        Optional<SystemTrayUi> trayUi = Optional.empty();
         try {
             service.start();
-            // Block forever; the scheduler runs on its own threads.
-            Thread.currentThread().join();
+            trayUi = SystemTrayUi.install(
+                    service,
+                    new File(config.logging().file()),
+                    () -> {
+                        service.stop();
+                        shutdownLatch.countDown();
+                    }
+            );
+            // Block until the tray "Quit" or an OS shutdown signal fires.
+            shutdownLatch.await();
+            log.info("Shutdown latch released — exiting main loop.");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.info("Main thread interrupted — exiting.");
+            log.info("Main thread interrupted — stopping service and exiting.");
+            service.stop();
         } catch (Exception e) {
             log.error("Fatal error while running service.", e);
             service.stop();
+            trayUi.ifPresent(SystemTrayUi::uninstall);
             System.exit(1);
+        }
+        trayUi.ifPresent(SystemTrayUi::uninstall);
+
+        // AWT keeps a non-daemon dispatch thread alive once the tray was
+        // installed, so force a clean process exit after the latch released.
+        if (trayUi.isPresent()) {
+            System.exit(0);
         }
     }
 
