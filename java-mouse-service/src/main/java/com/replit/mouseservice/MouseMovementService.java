@@ -4,6 +4,7 @@ import com.replit.mouseservice.action.MouseController;
 import com.replit.mouseservice.action.RobotMouseController;
 import com.replit.mouseservice.config.AppConfig;
 import com.replit.mouseservice.control.ActivityDetector;
+import com.replit.mouseservice.control.GlobalInputHook;
 import com.replit.mouseservice.control.MovementScheduler;
 import com.replit.mouseservice.state.LastActivityTracker;
 import com.replit.mouseservice.state.ServiceState;
@@ -31,14 +32,25 @@ public final class MouseMovementService {
     private final LastActivityTracker activityTracker;
     private final ActivityDetector activityDetector;
     private final MovementScheduler scheduler;
+    private final GlobalInputHook globalInputHook;
 
     public MouseMovementService(AppConfig config,
                                 MouseController mouseController,
                                 ServiceStateManager stateManager,
                                 LastActivityTracker activityTracker) {
+        this(config, mouseController, stateManager, activityTracker,
+                new GlobalInputHook(activityTracker));
+    }
+
+    public MouseMovementService(AppConfig config,
+                                MouseController mouseController,
+                                ServiceStateManager stateManager,
+                                LastActivityTracker activityTracker,
+                                GlobalInputHook globalInputHook) {
         this.config = config;
         this.stateManager = stateManager;
         this.activityTracker = activityTracker;
+        this.globalInputHook = globalInputHook;
 
         MovementStrategy strategy = new StrategySelector(config.movement()).select(mouseController);
 
@@ -52,7 +64,8 @@ public final class MouseMovementService {
                 activityDetector,
                 stateManager,
                 config.movement().interval(),
-                config.behavior().pauseOnUserInput()
+                config.behavior().pauseOnUserInput(),
+                globalInputHook
         );
     }
 
@@ -83,6 +96,18 @@ public final class MouseMovementService {
         } else {
             stateManager.transitionTo(ServiceState.ACTIVE);
         }
+        // Only install the OS-wide input hook if the user actually wants the
+        // service to pause on real activity — otherwise the hook is wasted work.
+        if (config.behavior().pauseOnUserInput()) {
+            // Start the hook before the scheduler so the very first tick
+            // already sees a fresh activity timestamp if the user is busy.
+            globalInputHook.start();
+            // Reset the tracker so that 'idle since boot' doesn't immediately
+            // satisfy the inactivity threshold the moment the service starts.
+            activityTracker.recordActivity();
+        } else {
+            log.info("pause_on_user_input is disabled — skipping global input hook.");
+        }
         scheduler.start();
         log.info("Service started. State={}", stateManager.current());
     }
@@ -100,6 +125,8 @@ public final class MouseMovementService {
     public synchronized void stop() {
         stateManager.transitionTo(ServiceState.STOPPED);
         scheduler.stop();
+        // Safe to call when the hook was never installed.
+        globalInputHook.stop();
         log.info("Service stopped.");
     }
 

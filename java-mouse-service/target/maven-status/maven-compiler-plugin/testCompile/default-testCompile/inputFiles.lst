@@ -1,0 +1,5 @@
+/home/runner/workspace/java-mouse-service/src/test/java/com/replit/mouseservice/config/ConfigLoaderTest.java
+/home/runner/workspace/java-mouse-service/src/test/java/com/replit/mouseservice/config/LoggingConfigurerTest.java
+/home/runner/workspace/java-mouse-service/src/test/java/com/replit/mouseservice/control/MovementSchedulerSimulationListenerTest.java
+/home/runner/workspace/java-mouse-service/src/test/java/com/replit/mouseservice/strategy/MicroJitterStrategyTest.java
+/home/runner/workspace/java-mouse-service/src/test/java/com/replit/mouseservice/strategy/RandomSmallMovementStrategyTest.java

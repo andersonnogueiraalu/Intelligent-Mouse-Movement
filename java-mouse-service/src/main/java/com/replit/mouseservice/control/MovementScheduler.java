@@ -27,6 +27,7 @@ public final class MovementScheduler {
     private final ServiceStateManager stateManager;
     private final MovementConfig.IntervalConfig interval;
     private final boolean pauseOnUserInput;
+    private final SimulatedMovementListener simulatedMovementListener;
 
     private ScheduledExecutorService executor;
 
@@ -35,6 +36,16 @@ public final class MovementScheduler {
                              ServiceStateManager stateManager,
                              MovementConfig.IntervalConfig interval,
                              boolean pauseOnUserInput) {
+        this(strategy, activityDetector, stateManager, interval,
+                pauseOnUserInput, SimulatedMovementListener.NO_OP);
+    }
+
+    public MovementScheduler(MovementStrategy strategy,
+                             ActivityDetector activityDetector,
+                             ServiceStateManager stateManager,
+                             MovementConfig.IntervalConfig interval,
+                             boolean pauseOnUserInput,
+                             SimulatedMovementListener simulatedMovementListener) {
         if (interval.min() <= 0 || interval.max() < interval.min()) {
             throw new IllegalArgumentException(
                     "Invalid interval window: min=" + interval.min() + ", max=" + interval.max());
@@ -44,6 +55,9 @@ public final class MovementScheduler {
         this.stateManager = stateManager;
         this.interval = interval;
         this.pauseOnUserInput = pauseOnUserInput;
+        this.simulatedMovementListener = simulatedMovementListener != null
+                ? simulatedMovementListener
+                : SimulatedMovementListener.NO_OP;
     }
 
     public synchronized void start() {
@@ -84,14 +98,21 @@ public final class MovementScheduler {
                 return;
             }
             if (pauseOnUserInput && !activityDetector.isUserIdle()) {
-                log.debug("Skipping tick — user is active (idle for {} ms, threshold {} ms).",
+                log.info("user active — skipping (idle for {} ms, threshold {} ms).",
                         activityDetector.currentIdleMs(),
                         activityDetector.inactivityThresholdMs());
                 return;
             }
-            log.info("Triggering '{}' (idle for {} ms).",
-                    strategy.name(), activityDetector.currentIdleMs());
-            strategy.execute();
+            log.info("idle — moving via '{}' (idle for {} ms, threshold {} ms).",
+                    strategy.name(),
+                    activityDetector.currentIdleMs(),
+                    activityDetector.inactivityThresholdMs());
+            simulatedMovementListener.beginSimulatedMovement();
+            try {
+                strategy.execute();
+            } finally {
+                simulatedMovementListener.endSimulatedMovement();
+            }
         } catch (Throwable t) {
             log.error("Strategy execution failed — service continues.", t);
         } finally {

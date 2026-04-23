@@ -24,6 +24,7 @@
         <slf4j.version>2.0.13</slf4j.version>
         <logback.version>1.5.6</logback.version>
         <snakeyaml.version>2.2</snakeyaml.version>
+        <jnativehook.version>2.2.2</jnativehook.version>
         <junit.version>5.10.2</junit.version>
     </properties>
 
@@ -42,6 +43,11 @@
             <groupId>org.yaml</groupId>
             <artifactId>snakeyaml</artifactId>
             <version>${snakeyaml.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.github.kwhat</groupId>
+            <artifactId>jnativehook</artifactId>
+            <version>${jnativehook.version}</version>
         </dependency>
 
         <dependency>
