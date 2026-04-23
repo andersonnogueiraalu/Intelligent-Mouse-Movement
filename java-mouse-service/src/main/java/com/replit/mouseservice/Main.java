@@ -2,6 +2,7 @@ package com.replit.mouseservice;
 
 import com.replit.mouseservice.config.AppConfig;
 import com.replit.mouseservice.config.ConfigLoader;
+import com.replit.mouseservice.config.LoggingConfigurer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -17,8 +18,6 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        log.info("Starting Intelligent Mouse Movement Service v{}", appVersion());
-
         AppConfig config;
         try {
             config = ConfigLoader.load();
@@ -27,6 +26,11 @@ public final class Main {
             System.exit(2);
             return;
         }
+
+        // Apply logging config (level, file, max size) before doing anything noisy.
+        LoggingConfigurer.apply(config.logging());
+
+        log.info("Starting Intelligent Mouse Movement Service v{}", appVersion());
 
         MouseMovementService service = MouseMovementService.create(config);
 
