@@ -3,6 +3,7 @@ package com.replit.mouseservice;
 import com.replit.mouseservice.config.AppConfig;
 import com.replit.mouseservice.config.ConfigLoader;
 import com.replit.mouseservice.config.LoggingConfigurer;
+import com.replit.mouseservice.ui.AutostartManager;
 import com.replit.mouseservice.ui.SystemTrayUi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +37,8 @@ public final class Main {
         LoggingConfigurer.apply(config.logging());
 
         log.info("Starting Intelligent Mouse Movement Service v{}", appVersion());
+
+        applyAutostartPreference(config);
 
         MouseMovementService service = MouseMovementService.create(config);
 
@@ -79,6 +82,36 @@ public final class Main {
         if (trayUi.isPresent()) {
             System.exit(0);
         }
+    }
+
+    /**
+     * Apply the {@code start_with_windows} config flag at startup.
+     *
+     * <p>The Windows Run-key registry entry is the source of truth for
+     * autostart; the tray toggle writes directly to it and we deliberately
+     * do <em>not</em> overwrite that user choice on every boot. The config
+     * flag therefore acts as a one-way "force on" mechanism — useful for
+     * fleet provisioning where the same {@code config.yaml} is shipped to
+     * many machines — but a {@code false} value (the default) is treated
+     * as "leave existing setting alone" rather than "disable".
+     *
+     * <p>To turn autostart off, untick the tray menu item.
+     */
+    private static void applyAutostartPreference(AppConfig config) {
+        AutostartManager autostart = new AutostartManager();
+        if (!autostart.isSupported()) {
+            return;
+        }
+        if (!config.behavior().startWithWindows()) {
+            // Respect whatever the user previously chose from the tray.
+            return;
+        }
+        if (autostart.isEnabled()) {
+            return;
+        }
+        String launcher = AutostartManager.detectLauncherCommand();
+        log.info("Enabling Start-with-Windows from config for launcher: {}", launcher);
+        autostart.enable(launcher);
     }
 
     private static String appVersion() {

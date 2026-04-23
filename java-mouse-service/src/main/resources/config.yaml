@@ -35,3 +35,9 @@ behavior:
   auto_start: true
   # Show a tray balloon/toast whenever the service flips between Active and Paused.
   notify_on_state_change: true
+  # Force-enable autostart on boot by writing the HKCU\...\Run entry
+  # (Windows only). Acts as a one-way "ensure on" switch — useful for fleet
+  # provisioning. Setting this to `false` does NOT disable autostart; the
+  # registry is the source of truth, so untick "Start with Windows" from
+  # the tray menu to turn it off.
+  start_with_windows: false

@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.awt.AWTException;
+import java.awt.CheckboxMenuItem;
 import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Font;
@@ -45,6 +46,8 @@ public final class SystemTrayUi {
     private final SystemTray tray;
     private final TrayIcon trayIcon;
     private final MenuItem pauseResumeItem;
+    private final CheckboxMenuItem autostartItem;
+    private final AutostartManager autostartManager;
     private final Timer refreshTimer;
     private final boolean notifyOnStateChange;
     private final ServiceStateManager.StateChangeListener stateListener;
@@ -55,6 +58,8 @@ public final class SystemTrayUi {
                          SystemTray tray,
                          TrayIcon trayIcon,
                          MenuItem pauseResumeItem,
+                         CheckboxMenuItem autostartItem,
+                         AutostartManager autostartManager,
                          boolean notifyOnStateChange) {
         this.service = service;
         this.logFile = logFile;
@@ -62,6 +67,8 @@ public final class SystemTrayUi {
         this.tray = tray;
         this.trayIcon = trayIcon;
         this.pauseResumeItem = pauseResumeItem;
+        this.autostartItem = autostartItem;
+        this.autostartManager = autostartManager;
         this.notifyOnStateChange = notifyOnStateChange;
 
         this.refreshTimer = new Timer(TOOLTIP_REFRESH_MS, e -> refresh());
@@ -102,12 +109,19 @@ public final class SystemTrayUi {
         SystemTray tray = SystemTray.getSystemTray();
         Image icon = renderIcon((int) tray.getTrayIconSize().getWidth());
 
+        AutostartManager autostart = new AutostartManager();
+
         PopupMenu menu = new PopupMenu();
         MenuItem pauseResume = new MenuItem("Pause");
         MenuItem openLog = new MenuItem("Open log file");
+        CheckboxMenuItem startWithWindows = new CheckboxMenuItem("Start with Windows");
+        startWithWindows.setEnabled(autostart.isSupported());
+        startWithWindows.setState(autostart.isEnabled());
         MenuItem quit = new MenuItem("Quit");
         menu.add(pauseResume);
         menu.add(openLog);
+        menu.addSeparator();
+        menu.add(startWithWindows);
         menu.addSeparator();
         menu.add(quit);
 
@@ -115,10 +129,12 @@ public final class SystemTrayUi {
         trayIcon.setImageAutoSize(true);
 
         SystemTrayUi ui = new SystemTrayUi(
-                service, logFile, quitAction, tray, trayIcon, pauseResume, notifyOnStateChange);
+                service, logFile, quitAction, tray, trayIcon,
+                pauseResume, startWithWindows, autostart, notifyOnStateChange);
 
         pauseResume.addActionListener(e -> ui.togglePauseResume());
         openLog.addActionListener(e -> ui.openLogFile());
+        startWithWindows.addItemListener(e -> ui.toggleAutostart(startWithWindows.getState()));
         quit.addActionListener(e -> ui.quit());
 
         try {
@@ -188,6 +204,26 @@ public final class SystemTrayUi {
             service.resume();
         }
         refresh();
+    }
+
+    void toggleAutostart(boolean desired) {
+        if (!autostartManager.isSupported()) {
+            log.info("Start-with-Windows toggled on a non-Windows host — ignoring.");
+            autostartItem.setState(false);
+            return;
+        }
+        boolean ok = desired
+                ? autostartManager.enable(AutostartManager.detectLauncherCommand())
+                : autostartManager.disable();
+        // Reflect the actual state back into the UI (in case the reg call failed).
+        autostartItem.setState(autostartManager.isEnabled());
+        if (!ok) {
+            trayIcon.displayMessage(
+                    APP_NAME,
+                    "Could not " + (desired ? "enable" : "disable")
+                            + " Start with Windows. See log file for details.",
+                    TrayIcon.MessageType.WARNING);
+        }
     }
 
     void openLogFile() {

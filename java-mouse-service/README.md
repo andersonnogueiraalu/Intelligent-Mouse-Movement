@@ -186,6 +186,62 @@ memory is well under 50 MB.
 
 ---
 
+## Windows installer (one-click `.msi`)
+
+For non-technical users a Maven profile is provided that bundles the
+shaded JAR together with a trimmed-down JRE into a self-contained
+Windows installer via `jpackage`.
+
+Prerequisites (on a Windows build machine):
+
+- JDK 17+ with `jpackage` on `PATH`
+- [WiX Toolset 3.x](https://wixtoolset.org/) (`candle.exe`, `light.exe`)
+
+Build:
+
+```powershell
+mvn -Pwindows-installer clean package
+```
+
+The installer is written to:
+
+```
+target/installer/IntelligentMouseService-1.0.0.msi
+```
+
+The installer:
+
+- Bundles its own JRE — end users do **not** need Java installed.
+- Adds a Start-menu shortcut under *"Intelligent Mouse Service"*.
+- Offers an optional desktop shortcut.
+- Installs per-user (no admin / UAC prompt).
+- Cleanly uninstalls via *Settings → Apps → Installed apps*, removing
+  the install directory, the tray icon, and the Start-menu entry.
+
+### Start with Windows (autostart)
+
+Autostart is intentionally **opt-in** rather than forced on at install
+time, so the app never registers itself to run at logon without the
+user's consent. Two ways to enable it:
+
+1. **From the tray menu** — right-click the tray icon and tick
+   *"Start with Windows"*. This writes a per-user registry entry under
+   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` pointing at the
+   installed launcher, and unticking it removes the entry.
+2. **Via configuration** — set `behavior.start_with_windows: true` in
+   `config.yaml`. On startup the service ensures the registry key is
+   present, so deploying the same `config.yaml` to a fleet of machines
+   is enough to opt them all in.
+
+The registry is the source of truth: a `false` config value means
+"leave existing setting alone", so the tray toggle persists across
+restarts. To turn autostart off, untick the tray menu item.
+
+A stale `HKCU` entry pointing at an uninstalled launcher is a silent
+no-op at logon (Windows simply skips it).
+
+---
+
 ## Roadmap
 
 - **Phase 2** — JNativeHook integration: real keyboard/mouse listener

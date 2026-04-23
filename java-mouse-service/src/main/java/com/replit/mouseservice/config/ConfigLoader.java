@@ -130,7 +130,8 @@ public final class ConfigLoader {
         return new BehaviorConfig(
                 asBool(map.get("pause_on_user_input"), defaults.pauseOnUserInput()),
                 asBool(map.get("auto_start"), defaults.autoStart()),
-                asBool(map.get("notify_on_state_change"), defaults.notifyOnStateChange())
+                asBool(map.get("notify_on_state_change"), defaults.notifyOnStateChange()),
+                asBool(map.get("start_with_windows"), defaults.startWithWindows())
         );
     }
 

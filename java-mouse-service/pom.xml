@@ -95,4 +95,75 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+            Build a one-click Windows installer with a bundled JRE.
+
+            Activate with:  mvn -Pwindows-installer clean package
+            Requires:       Java 17+ JDK with jpackage on PATH, plus WiX 3.x
+                            (light.exe / candle.exe) for MSI output.
+            Output:         target/installer/IntelligentMouseService-1.0.0.msi
+
+            The installer drops a Start-menu shortcut, an optional desktop
+            shortcut, and bundles a trimmed-down runtime image so end users
+            do not need to install Java themselves.
+
+            "Start with Windows" is offered to the user from the tray menu
+            after first launch (writes HKCU\...\Run). It is intentionally not
+            forced on at install time so we never enable autostart without
+            consent. To preset it, ship a config.yaml next to the launcher
+            with `behavior.start_with_windows: true`.
+        -->
+        <profile>
+            <id>windows-installer</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.panteleyev</groupId>
+                        <artifactId>jpackage-maven-plugin</artifactId>
+                        <version>1.6.5</version>
+                        <executions>
+                            <execution>
+                                <id>build-windows-installer</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>jpackage</goal>
+                                </goals>
+                                <configuration>
+                                    <name>IntelligentMouseService</name>
+                                    <appVersion>${project.version}</appVersion>
+                                    <vendor>Replit</vendor>
+                                    <description>${project.description}</description>
+                                    <copyright>Copyright (c) Replit</copyright>
+
+                                    <input>${project.build.directory}</input>
+                                    <mainJar>${project.build.finalName}.jar</mainJar>
+                                    <mainClass>com.replit.mouseservice.Main</mainClass>
+
+                                    <destination>${project.build.directory}/installer</destination>
+                                    <type>MSI</type>
+
+                                    <!-- Run silently (no console window). -->
+                                    <winConsole>false</winConsole>
+                                    <!-- Per-user install — no UAC prompt, easy uninstall. -->
+                                    <winPerUserInstall>true</winPerUserInstall>
+                                    <!-- Allow the user to pick the install dir. -->
+                                    <winDirChooser>true</winDirChooser>
+                                    <!-- Add Start-menu entry under our own group. -->
+                                    <winMenu>true</winMenu>
+                                    <winMenuGroup>Intelligent Mouse Service</winMenuGroup>
+                                    <!-- Offer a desktop shortcut (user can untick it). -->
+                                    <winShortcut>true</winShortcut>
+                                    <winShortcutPrompt>true</winShortcutPrompt>
+                                    <!-- Stable upgrade GUID so MSI upgrades don't duplicate. -->
+                                    <winUpgradeUuid>4f3c0f8a-3b8b-4d67-9b6e-9a3f1b7c1c10</winUpgradeUuid>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

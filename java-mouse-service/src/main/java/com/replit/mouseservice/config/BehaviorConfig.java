@@ -4,9 +4,10 @@ package com.replit.mouseservice.config;
 public record BehaviorConfig(
         boolean pauseOnUserInput,
         boolean autoStart,
-        boolean notifyOnStateChange
+        boolean notifyOnStateChange,
+        boolean startWithWindows
 ) {
     public static BehaviorConfig defaults() {
-        return new BehaviorConfig(true, true, true);
+        return new BehaviorConfig(true, true, true, false);
     }
 }
