@@ -83,12 +83,73 @@
                         </goals>
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <!--
+                                IMPORTANT: do NOT add <filters> that exclude
+                                non-class resources here. JNativeHook ships its
+                                native libraries inside its JAR under
+                                com/github/kwhat/jnativehook/lib/<os>/<arch>/
+                                (e.g. windows/x86_64/JNativeHook.dll). Stripping
+                                them silently disables the global input hook on
+                                Windows at runtime even though the build and
+                                Linux unit tests pass. Verify after packaging
+                                with:
+                                    jar tf target/intelligent-mouse-service.jar \
+                                        | grep jnativehook/lib/windows
+                            -->
                             <transformers>
                                 <transformer
                                     implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                                     <mainClass>com.replit.mouseservice.Main</mainClass>
                                 </transformer>
                             </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!--
+                    After the shade plugin produces the fat JAR, assert that
+                    the JNativeHook Windows native libraries survived. If any
+                    DLL is missing the build fails immediately on Linux/CI,
+                    instead of shipping a broken installer that silently
+                    can't detect real keyboard/mouse activity on Windows.
+
+                    Bound to the `package` phase (after the shade execution
+                    above, by pom declaration order) so this guard also runs
+                    in installer builds invoked as `mvn -Pwindows-installer
+                    clean package`, which never reach `verify`.
+                -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>verify-jnativehook-natives</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <macrodef name="assertJarEntry">
+                                    <attribute name="entry"/>
+                                    <sequential>
+                                        <fail message="Required entry '@{entry}' is missing from ${project.build.directory}/${project.build.finalName}.jar — the maven-shade-plugin configuration is dropping JNativeHook native libraries. Windows input detection will not work. Check for a stray &lt;filters&gt; clause.">
+                                            <condition>
+                                                <not>
+                                                    <resourcecount when="greater" count="0">
+                                                        <zipfileset src="${project.build.directory}/${project.build.finalName}.jar" includes="@{entry}"/>
+                                                    </resourcecount>
+                                                </not>
+                                            </condition>
+                                        </fail>
+                                    </sequential>
+                                </macrodef>
+                                <assertJarEntry entry="com/github/kwhat/jnativehook/lib/windows/x86_64/JNativeHook.dll"/>
+                                <assertJarEntry entry="com/github/kwhat/jnativehook/lib/windows/x86/JNativeHook.dll"/>
+                                <assertJarEntry entry="com/github/kwhat/jnativehook/lib/windows/arm/JNativeHook.dll"/>
+                                <echo message="Verified: JNativeHook Windows native libraries are present in the shaded JAR."/>
+                            </target>
                         </configuration>
                     </execution>
                 </executions>
