@@ -85,6 +85,10 @@ movement:
 detection:
   inactivity_threshold: 30000       # idle ms before service activates
   check_interval: 5000              # ms — reserved for Phase 2 hooks
+  simulated_movement_grace_ms: 750  # ms after each synthetic move during which
+                                    # native mouse events are ignored (avoids
+                                    # the service mistaking its own moves for
+                                    # real user input)
 
 logging:
   level: "INFO"                     # TRACE | DEBUG | INFO | WARN | ERROR
@@ -106,6 +110,21 @@ behavior:
 
 Add your own by implementing `MovementStrategy` and registering it in
 `StrategySelector`.
+
+### Tuning detection back-off / resume
+
+Two `detection.*` knobs control how quickly the service yields to a real
+user and how quickly it resumes after one of its own simulated moves:
+
+| Setting                          | Default | What it controls                                                                                                                                                                                                                                  |
+| -------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inactivity_threshold`           | `30000` | How long (ms) the user must be idle before the service starts moving the mouse, and how long it must stay idle after a real keystroke / click before resuming. Raise for longer "leave it alone" windows (e.g. `300000` for a 5-minute back-off). |
+| `simulated_movement_grace_ms`    | `750`   | Window (ms) after each synthetic move during which native mouse-move events are ignored. JNativeHook delivers our own moves asynchronously; without this grace the service would think it just saw "real input" and pause itself.                  |
+
+If you notice the service flips to `PAUSED` immediately after every move
+(common on remote desktops, virtual machines, or laggy displays), bump
+`simulated_movement_grace_ms` to `1000`–`1500`. On snappy local hardware
+you can drop it to `250` for tighter responsiveness to genuine input.
 
 ---
 

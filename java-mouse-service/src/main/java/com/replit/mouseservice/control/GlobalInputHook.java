@@ -40,20 +40,29 @@ public final class GlobalInputHook
     private static final Logger log = LoggerFactory.getLogger(GlobalInputHook.class);
 
     /**
-     * Grace window applied after a simulated movement finishes. JNativeHook
-     * delivers events asynchronously, so we keep ignoring move/drag events
-     * for a short period to be sure the synthetic events have drained.
+     * Default grace window applied after a simulated movement finishes.
+     * JNativeHook delivers events asynchronously, so we keep ignoring
+     * move/drag events for a short period to be sure the synthetic events
+     * have drained. Overridable per-instance via the constructor.
      */
-    private static final long SIMULATION_GRACE_MS = 750L;
+    public static final long DEFAULT_SIMULATION_GRACE_MS = 750L;
 
     private final LastActivityTracker tracker;
+    private final long simulationGraceMs;
     private final AtomicInteger simulatingDepth = new AtomicInteger(0);
     private final AtomicLong simulationGraceUntilMs = new AtomicLong(0);
 
     private volatile boolean installed;
 
     public GlobalInputHook(LastActivityTracker tracker) {
+        this(tracker, DEFAULT_SIMULATION_GRACE_MS);
+    }
+
+    public GlobalInputHook(LastActivityTracker tracker, long simulationGraceMs) {
         this.tracker = tracker;
+        // Negative grace is meaningless — clamp to zero so the window is
+        // simply "while the simulation depth is non-zero".
+        this.simulationGraceMs = Math.max(0L, simulationGraceMs);
     }
 
     /**
@@ -134,7 +143,7 @@ public final class GlobalInputHook
             depth = 0;
         }
         if (depth == 0) {
-            simulationGraceUntilMs.set(System.currentTimeMillis() + SIMULATION_GRACE_MS);
+            simulationGraceUntilMs.set(System.currentTimeMillis() + simulationGraceMs);
         }
     }
 

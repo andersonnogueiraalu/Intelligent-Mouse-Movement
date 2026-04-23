@@ -110,7 +110,8 @@ public final class ConfigLoader {
         if (map == null) return defaults;
         return new DetectionConfig(
                 asLong(map.get("inactivity_threshold"), defaults.inactivityThreshold()),
-                asLong(map.get("check_interval"), defaults.checkInterval())
+                asLong(map.get("check_interval"), defaults.checkInterval()),
+                asLong(map.get("simulated_movement_grace_ms"), defaults.simulatedMovementGraceMs())
         );
     }
 

@@ -23,6 +23,7 @@ class ConfigLoaderTest {
                 detection:
                   inactivity_threshold: 5000
                   check_interval: 250
+                  simulated_movement_grace_ms: 1500
                 logging:
                   level: "DEBUG"
                   file: "test.log"
@@ -43,6 +44,7 @@ class ConfigLoaderTest {
 
         assertEquals(5000L, config.detection().inactivityThreshold());
         assertEquals(250L, config.detection().checkInterval());
+        assertEquals(1500L, config.detection().simulatedMovementGraceMs());
 
         assertEquals("DEBUG", config.logging().level());
         assertEquals("test.log", config.logging().file());

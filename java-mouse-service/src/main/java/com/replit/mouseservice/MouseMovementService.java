@@ -39,7 +39,8 @@ public final class MouseMovementService {
                                 ServiceStateManager stateManager,
                                 LastActivityTracker activityTracker) {
         this(config, mouseController, stateManager, activityTracker,
-                new GlobalInputHook(activityTracker));
+                new GlobalInputHook(activityTracker,
+                        config.detection().simulatedMovementGraceMs()));
     }
 
     public MouseMovementService(AppConfig config,

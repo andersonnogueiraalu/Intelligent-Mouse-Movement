@@ -18,9 +18,19 @@ movement:
 
 detection:
   # Inactivity (ms) that must elapse before the service starts moving the mouse.
+  # Increase for longer idle windows (e.g. 300000 = 5 min for developers who
+  # only want the service to kick in after lunch-break-length idleness).
   inactivity_threshold: 30000
   # How often (ms) the activity detector polls.
   check_interval: 5000
+  # Grace window (ms) after each simulated movement during which native
+  # mouse-move events are ignored. JNativeHook delivers the service's own
+  # synthetic moves asynchronously, so a short window keeps them from being
+  # misread as "real user activity" and pausing the service immediately.
+  # Bump higher (e.g. 1500) on slow displays / remote desktops if you see the
+  # service flip to PAUSED right after each move; lower (e.g. 250) on snappy
+  # local hardware for tighter responsiveness to genuine input.
+  simulated_movement_grace_ms: 750
 
 logging:
   # Logback root level: TRACE | DEBUG | INFO | WARN | ERROR
