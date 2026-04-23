@@ -1,0 +1,162 @@
+package com.replit.mouseservice.config;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.yaml.snakeyaml.Yaml;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+/**
+ * Loads {@link AppConfig} from YAML.
+ *
+ * <p>Resolution order:
+ * <ol>
+ *     <li>System property {@code mouseservice.config} (absolute or relative path).</li>
+ *     <li>{@code config.yaml} in the current working directory.</li>
+ *     <li>{@code config.yaml} on the classpath (bundled inside the JAR).</li>
+ *     <li>Hard-coded {@link AppConfig#defaults()} as a final fallback.</li>
+ * </ol>
+ */
+public final class ConfigLoader {
+
+    private static final Logger log = LoggerFactory.getLogger(ConfigLoader.class);
+    private static final String DEFAULT_FILE_NAME = "config.yaml";
+    private static final String SYSTEM_PROPERTY = "mouseservice.config";
+
+    private ConfigLoader() {
+    }
+
+    public static AppConfig load() {
+        String override = System.getProperty(SYSTEM_PROPERTY);
+        if (override != null && !override.isBlank()) {
+            Path path = Path.of(override);
+            log.info("Loading configuration from system property override: {}", path);
+            return loadFromPath(path);
+        }
+
+        Path cwdPath = Path.of(DEFAULT_FILE_NAME);
+        if (Files.isRegularFile(cwdPath)) {
+            log.info("Loading configuration from working directory: {}", cwdPath.toAbsolutePath());
+            return loadFromPath(cwdPath);
+        }
+
+        try (InputStream cp = ConfigLoader.class.getClassLoader()
+                .getResourceAsStream(DEFAULT_FILE_NAME)) {
+            if (cp != null) {
+                log.info("Loading configuration from classpath: {}", DEFAULT_FILE_NAME);
+                return parse(cp);
+            }
+        } catch (IOException e) {
+            log.warn("Failed to read classpath config — falling back to defaults.", e);
+        }
+
+        log.warn("No configuration file found — using built-in defaults.");
+        return AppConfig.defaults();
+    }
+
+    static AppConfig loadFromPath(Path path) {
+        try (InputStream is = Files.newInputStream(path)) {
+            return parse(is);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to read configuration file: " + path, e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static AppConfig parse(InputStream input) {
+        Yaml yaml = new Yaml();
+        Object loaded = yaml.load(input);
+        if (loaded == null) {
+            return AppConfig.defaults();
+        }
+        if (!(loaded instanceof Map)) {
+            throw new IllegalStateException(
+                    "Top-level YAML element must be a mapping, got: " + loaded.getClass());
+        }
+        Map<String, Object> root = (Map<String, Object>) loaded;
+        return new AppConfig(
+                parseMovement(asMap(root.get("movement"))),
+                parseDetection(asMap(root.get("detection"))),
+                parseLogging(asMap(root.get("logging"))),
+                parseBehavior(asMap(root.get("behavior")))
+        );
+    }
+
+    private static MovementConfig parseMovement(Map<String, Object> map) {
+        MovementConfig defaults = MovementConfig.defaults();
+        if (map == null) return defaults;
+
+        Map<String, Object> intervalMap = asMap(map.get("interval"));
+        MovementConfig.IntervalConfig interval = intervalMap == null
+                ? defaults.interval()
+                : new MovementConfig.IntervalConfig(
+                        asLong(intervalMap.get("min"), defaults.interval().min()),
+                        asLong(intervalMap.get("max"), defaults.interval().max())
+                );
+
+        return new MovementConfig(
+                asString(map.get("strategy"), defaults.strategy()),
+                interval,
+                asString(map.get("intensity"), defaults.intensity())
+        );
+    }
+
+    private static DetectionConfig parseDetection(Map<String, Object> map) {
+        DetectionConfig defaults = DetectionConfig.defaults();
+        if (map == null) return defaults;
+        return new DetectionConfig(
+                asLong(map.get("inactivity_threshold"), defaults.inactivityThreshold()),
+                asLong(map.get("check_interval"), defaults.checkInterval())
+        );
+    }
+
+    private static LoggingConfig parseLogging(Map<String, Object> map) {
+        LoggingConfig defaults = LoggingConfig.defaults();
+        if (map == null) return defaults;
+        return new LoggingConfig(
+                asString(map.get("level"), defaults.level()),
+                asString(map.get("file"), defaults.file()),
+                asString(map.get("max_size"), defaults.maxSize())
+        );
+    }
+
+    private static BehaviorConfig parseBehavior(Map<String, Object> map) {
+        BehaviorConfig defaults = BehaviorConfig.defaults();
+        if (map == null) return defaults;
+        return new BehaviorConfig(
+                asBool(map.get("pause_on_user_input"), defaults.pauseOnUserInput()),
+                asBool(map.get("auto_start"), defaults.autoStart())
+        );
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asMap(Object value) {
+        return value instanceof Map ? (Map<String, Object>) value : null;
+    }
+
+    private static String asString(Object value, String fallback) {
+        return value == null ? fallback : String.valueOf(value);
+    }
+
+    private static long asLong(Object value, long fallback) {
+        if (value instanceof Number n) return n.longValue();
+        if (value instanceof String s && !s.isBlank()) {
+            try {
+                return Long.parseLong(s.trim());
+            } catch (NumberFormatException ignored) {
+                // fall through
+            }
+        }
+        return fallback;
+    }
+
+    private static boolean asBool(Object value, boolean fallback) {
+        if (value instanceof Boolean b) return b;
+        if (value instanceof String s) return Boolean.parseBoolean(s);
+        return fallback;
+    }
+}

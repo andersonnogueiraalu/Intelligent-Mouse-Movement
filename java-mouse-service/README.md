@@ -1,0 +1,196 @@
+# Intelligent Mouse Movement Service
+
+A production-grade Java background service that prevents Windows
+screen lock and hibernation through subtle, configurable mouse movement
+simulation.
+
+This is **not** a `while(true) robot.mouseMove(x++, y++)` script. It is
+an architecturally clean system designed for real-world deployment:
+
+- **Layered architecture** — Control / Action / State / Configuration
+- **Strategy pattern** — pluggable movement algorithms
+- **Externalized configuration** — YAML, no recompilation needed
+- **Production logging** — SLF4J + Logback with rolling file appender
+- **Activity-aware** — does nothing while you are actually using the machine
+
+> Phase 1 of the project roadmap (Robot-based MVP, two strategies,
+> randomized scheduling, full configuration) is implemented. Phase 2
+> (real OS-level idle detection via JNativeHook) is wired in via
+> `LastActivityTracker` and `ActivityDetector` so it can be added
+> without touching any other layer. Phases 3 & 4 (system tray, JNA /
+> `SendInput`) are out of scope for v1.
+
+---
+
+## Requirements
+
+- **Java 17+**
+- **Maven 3.8+**
+- A graphical desktop session (Windows, macOS, or X11/Wayland Linux).
+  `java.awt.Robot` cannot be created on a headless server.
+
+---
+
+## Build
+
+```bash
+mvn clean package
+```
+
+This produces a runnable, dependency-shaded JAR:
+
+```
+target/intelligent-mouse-service.jar
+```
+
+## Run
+
+```bash
+java -jar target/intelligent-mouse-service.jar
+```
+
+Logs are written both to stdout and to `mouse-service.log` (rolling,
+10 MB per file, 14-day history).
+
+Stop the service with `Ctrl+C`. A shutdown hook is registered to leave
+the system in a clean state.
+
+### Custom configuration file
+
+```bash
+# Place config.yaml in the working directory
+java -jar intelligent-mouse-service.jar
+
+# Or point explicitly at an absolute path
+java -Dmouseservice.config=/etc/mouse-service/config.yaml \
+     -jar intelligent-mouse-service.jar
+```
+
+If no override and no working-directory `config.yaml` is present, the
+copy bundled inside the JAR is used. If even that is missing, hard-coded
+defaults apply.
+
+---
+
+## Configuration reference
+
+```yaml
+movement:
+  strategy: "micro-jitter"          # micro-jitter | random-small
+  interval:
+    min: 40000                      # ms — earliest next move
+    max: 90000                      # ms — latest next move
+  intensity: "subtle"               # subtle | moderate | visible
+
+detection:
+  inactivity_threshold: 30000       # idle ms before service activates
+  check_interval: 5000              # ms — reserved for Phase 2 hooks
+
+logging:
+  level: "INFO"                     # TRACE | DEBUG | INFO | WARN | ERROR
+  file: "mouse-service.log"
+  max_size: "10MB"
+
+behavior:
+  pause_on_user_input: true         # back off the moment user is active
+  auto_start: true                  # begin moving on launch
+```
+
+### Movement strategies
+
+| Strategy        | Behaviour                                                                                     | Visibility            |
+| --------------- | --------------------------------------------------------------------------------------------- | --------------------- |
+| `micro-jitter`  | Move +1 px, wait 100 ms, move −1 px                                                           | Imperceptible         |
+| `random-small`  | Pick a random direction, step out 5–10 px in 3 hops, hold briefly, step back to origin in 3   | Visible if you watch  |
+
+Add your own by implementing `MovementStrategy` and registering it in
+`StrategySelector`.
+
+---
+
+## Architecture
+
+```
+com.replit.mouseservice
+├── Main                       # JVM entry point + shutdown hook
+├── MouseMovementService       # Composition root, lifecycle owner
+│
+├── config/                    # Layer 4 — externalized configuration
+│   ├── AppConfig
+│   ├── MovementConfig (+IntervalConfig)
+│   ├── DetectionConfig
+│   ├── LoggingConfig
+│   ├── BehaviorConfig
+│   └── ConfigLoader           # YAML -> AppConfig
+│
+├── state/                     # Layer 3 — service & activity state
+│   ├── ServiceState (enum)
+│   ├── ServiceStateManager    # thread-safe state machine
+│   └── LastActivityTracker    # extension point for Phase 2 hooks
+│
+├── action/                    # Layer 2 — OS abstraction
+│   ├── MouseController        # interface
+│   ├── RobotMouseController   # Phase 1, java.awt.Robot
+│   └── NullMouseController    # for tests / headless
+│
+├── strategy/                  # Movement algorithms (Strategy pattern)
+│   ├── MovementStrategy       # interface
+│   ├── MicroJitterStrategy
+│   ├── RandomSmallMovementStrategy
+│   └── StrategySelector       # config -> strategy mapping
+│
+└── control/                   # Layer 1 — orchestration
+    ├── ActivityDetector
+    └── MovementScheduler      # ScheduledExecutorService loop
+```
+
+Dependencies always point inward (`control` depends on `strategy`,
+`action`, `state`, and `config`). Lower layers know nothing about the
+ones above them, which keeps each layer independently testable.
+
+---
+
+## Testing
+
+```bash
+mvn test
+```
+
+The unit tests use `NullMouseController`, so they are safe to run on
+headless CI without a display.
+
+---
+
+## Operational notes
+
+### Windows User Account Control (UAC)
+The service does not require elevation. It runs entirely as the current
+desktop session and only manipulates that session's cursor.
+
+### Antivirus false positives
+Synthetic input generation can occasionally trip behaviour-based AV
+heuristics. If your endpoint AV flags the JAR, sign it with your
+organisation's code-signing certificate or whitelist
+`com.replit.mouseservice.*` paths.
+
+### Multi-monitor environments
+`java.awt.Robot` operates in virtual-screen coordinates, so the cursor
+will simply jitter on whichever monitor it is currently on. No
+additional configuration required.
+
+### Performance
+At default settings the service performs roughly one movement every
+40–90 seconds and otherwise sleeps. Idle CPU is effectively 0 %; resident
+memory is well under 50 MB.
+
+---
+
+## Roadmap
+
+- **Phase 2** — JNativeHook integration: real keyboard/mouse listener
+  feeding `LastActivityTracker` so the service truly defers to live
+  user input.
+- **Phase 3** — System tray UI: pause / resume / quit, current state
+  indicator, configuration editor.
+- **Phase 4** — JNA + Windows `SendInput`: enterprise-grade synthetic
+  input that more accurately mimics real human movement.

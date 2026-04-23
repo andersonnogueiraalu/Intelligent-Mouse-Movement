@@ -1,0 +1,76 @@
+package com.replit.mouseservice.config;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+class ConfigLoaderTest {
+
+    @Test
+    void parsesFullDocument() {
+        String yaml = """
+                movement:
+                  strategy: "random-small"
+                  interval:
+                    min: 1000
+                    max: 2000
+                  intensity: "moderate"
+                detection:
+                  inactivity_threshold: 5000
+                  check_interval: 250
+                logging:
+                  level: "DEBUG"
+                  file: "test.log"
+                  max_size: "5MB"
+                behavior:
+                  pause_on_user_input: false
+                  auto_start: false
+                """;
+
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals("random-small", config.movement().strategy());
+        assertEquals(1000L, config.movement().interval().min());
+        assertEquals(2000L, config.movement().interval().max());
+        assertEquals("moderate", config.movement().intensity());
+
+        assertEquals(5000L, config.detection().inactivityThreshold());
+        assertEquals(250L, config.detection().checkInterval());
+
+        assertEquals("DEBUG", config.logging().level());
+        assertEquals("test.log", config.logging().file());
+
+        assertFalse(config.behavior().pauseOnUserInput());
+        assertFalse(config.behavior().autoStart());
+    }
+
+    @Test
+    void emptyDocumentFallsBackToDefaults() {
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream("".getBytes(StandardCharsets.UTF_8)));
+
+        assertNotNull(config);
+        assertEquals(AppConfig.defaults(), config);
+    }
+
+    @Test
+    void missingSectionsKeepDefaults() {
+        String yaml = "movement:\n  strategy: \"random-small\"\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals("random-small", config.movement().strategy());
+        // Other sections fall back to defaults.
+        assertEquals(DetectionConfig.defaults(), config.detection());
+        assertEquals(LoggingConfig.defaults(), config.logging());
+        assertEquals(BehaviorConfig.defaults(), config.behavior());
+        // Interval window also defaults when not provided.
+        assertEquals(MovementConfig.IntervalConfig.defaults(), config.movement().interval());
+    }
+}
