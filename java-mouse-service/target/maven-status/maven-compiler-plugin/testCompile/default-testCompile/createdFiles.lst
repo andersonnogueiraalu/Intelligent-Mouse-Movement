@@ -1,8 +1,0 @@
-com/replit/mouseservice/config/ConfigLoaderTest.class
-com/replit/mouseservice/control/MovementSchedulerSimulationListenerTest$1.class
-com/replit/mouseservice/strategy/MicroJitterStrategyTest.class
-com/replit/mouseservice/config/LoggingConfigurerTest.class
-com/replit/mouseservice/strategy/RandomSmallMovementStrategyTest.class
-com/replit/mouseservice/control/MovementSchedulerSimulationListenerTest$2.class
-com/replit/mouseservice/control/MovementSchedulerSimulationListenerTest.class
-com/replit/mouseservice/control/MovementSchedulerSimulationListenerTest$RecordingListener.class
