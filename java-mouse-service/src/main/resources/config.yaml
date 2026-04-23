@@ -6,7 +6,7 @@
 
 movement:
   # Strategy used to generate movement.
-  # Options: micro-jitter | random-small
+  # Options: micro-jitter | random-small | human-curve
   strategy: "micro-jitter"
   interval:
     # Randomized scheduling window between movements (milliseconds).

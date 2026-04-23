@@ -26,6 +26,7 @@ public final class StrategySelector {
         MovementStrategy strategy = switch (name) {
             case MicroJitterStrategy.NAME -> new MicroJitterStrategy(controller);
             case RandomSmallMovementStrategy.NAME -> new RandomSmallMovementStrategy(controller);
+            case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller);
             default -> {
                 log.warn("Unknown movement strategy '{}'. Falling back to '{}'.",
                         config.strategy(), MicroJitterStrategy.NAME);

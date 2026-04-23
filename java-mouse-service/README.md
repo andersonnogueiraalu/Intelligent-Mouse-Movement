@@ -76,7 +76,7 @@ defaults apply.
 
 ```yaml
 movement:
-  strategy: "micro-jitter"          # micro-jitter | random-small
+  strategy: "micro-jitter"          # micro-jitter | random-small | human-curve
   interval:
     min: 40000                      # ms — earliest next move
     max: 90000                      # ms — latest next move
@@ -102,6 +102,7 @@ behavior:
 | --------------- | --------------------------------------------------------------------------------------------- | --------------------- |
 | `micro-jitter`  | Move +1 px, wait 100 ms, move −1 px                                                           | Imperceptible         |
 | `random-small`  | Pick a random direction, step out 5–10 px in 3 hops, hold briefly, step back to origin in 3   | Visible if you watch  |
+| `human-curve`   | Sweep along an eased cubic Bezier arc 15–25 px out, dwell briefly, sweep back on a fresh arc | Looks like a real hand |
 
 Add your own by implementing `MovementStrategy` and registering it in
 `StrategySelector`.
