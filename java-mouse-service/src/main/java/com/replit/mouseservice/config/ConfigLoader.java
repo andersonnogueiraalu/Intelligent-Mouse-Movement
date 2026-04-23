@@ -104,8 +104,38 @@ public final class ConfigLoader {
                 asString(map.get("strategy"), defaults.strategy()),
                 interval,
                 asString(map.get("intensity"), defaults.intensity()),
-                parseMix(map.get("mix"))
+                parseMix(map.get("mix")),
+                parseHumanCurve(asMap(map.get("human_curve")), defaults.humanCurve())
         );
+    }
+
+    private static MovementConfig.HumanCurveConfig parseHumanCurve(
+            Map<String, Object> map,
+            MovementConfig.HumanCurveConfig defaults) {
+        if (map == null) return defaults;
+
+        Map<String, Object> radius = asMap(map.get("radius"));
+        int radiusMin = radius == null ? defaults.radiusMinPx()
+                : (int) asLong(radius.get("min"), defaults.radiusMinPx());
+        int radiusMax = radius == null ? defaults.radiusMaxPx()
+                : (int) asLong(radius.get("max"), defaults.radiusMaxPx());
+
+        Map<String, Object> stepPause = asMap(map.get("step_pause_ms"));
+        long stepMin = stepPause == null ? defaults.stepPauseMinMs()
+                : asLong(stepPause.get("min"), defaults.stepPauseMinMs());
+        long stepMax = stepPause == null ? defaults.stepPauseMaxMs()
+                : asLong(stepPause.get("max"), defaults.stepPauseMaxMs());
+
+        Map<String, Object> dwell = asMap(map.get("dwell_ms"));
+        long dwellMin = dwell == null ? defaults.dwellMinMs()
+                : asLong(dwell.get("min"), defaults.dwellMinMs());
+        long dwellMax = dwell == null ? defaults.dwellMaxMs()
+                : asLong(dwell.get("max"), defaults.dwellMaxMs());
+
+        double curvature = asDouble(map.get("curvature"), defaults.curvature());
+
+        return new MovementConfig.HumanCurveConfig(
+                radiusMin, radiusMax, stepMin, stepMax, dwellMin, dwellMax, curvature);
     }
 
     @SuppressWarnings("unchecked")

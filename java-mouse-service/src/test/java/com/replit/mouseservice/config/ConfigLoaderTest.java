@@ -113,6 +113,46 @@ class ConfigLoaderTest {
     }
 
     @Test
+    void parsesHumanCurveBlock() {
+        String yaml = """
+                movement:
+                  strategy: "human-curve"
+                  human_curve:
+                    radius:
+                      min: 5
+                      max: 12
+                    step_pause_ms:
+                      min: 4
+                      max: 9
+                    dwell_ms:
+                      min: 200
+                      max: 400
+                    curvature: 0.7
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        MovementConfig.HumanCurveConfig hc = config.movement().humanCurve();
+        assertEquals(5, hc.radiusMinPx());
+        assertEquals(12, hc.radiusMaxPx());
+        assertEquals(4L, hc.stepPauseMinMs());
+        assertEquals(9L, hc.stepPauseMaxMs());
+        assertEquals(200L, hc.dwellMinMs());
+        assertEquals(400L, hc.dwellMaxMs());
+        assertEquals(0.7, hc.curvature());
+    }
+
+    @Test
+    void humanCurveOmittedFallsBackToDefaults() {
+        String yaml = "movement:\n  strategy: \"human-curve\"\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(MovementConfig.HumanCurveConfig.defaults(),
+                config.movement().humanCurve());
+    }
+
+    @Test
     void missingSectionsKeepDefaults() {
         String yaml = "movement:\n  strategy: \"random-small\"\n";
         AppConfig config = ConfigLoader.parse(

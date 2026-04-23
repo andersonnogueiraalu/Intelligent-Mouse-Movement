@@ -1,6 +1,7 @@
 package com.replit.mouseservice.strategy;
 
 import com.replit.mouseservice.action.MouseController;
+import com.replit.mouseservice.config.MovementConfig.HumanCurveConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -24,6 +25,10 @@ import java.util.concurrent.ThreadLocalRandom;
  * <p>The cursor is always snapped back to the exact origin at the end of
  * a cycle so accumulated rounding error cannot drift the pointer over
  * thousands of executions.
+ *
+ * <p>Radius range, per-step pause range, dwell range, and curvature are
+ * supplied via {@link HumanCurveConfig} so users can tune the look from
+ * the YAML config without recompiling.
  */
 public final class HumanCurveStrategy implements MovementStrategy {
 
@@ -31,21 +36,39 @@ public final class HumanCurveStrategy implements MovementStrategy {
 
     private static final Logger log = LoggerFactory.getLogger(HumanCurveStrategy.class);
 
-    private static final int MIN_RADIUS_PX = 15;
-    private static final int MAX_RADIUS_PX = 25;
+    // Step count is intentionally NOT exposed: it controls sampling density
+    // along the Bezier, not the visible "look" of the movement.
     private static final int MIN_STEPS = 18;
     private static final int MAX_STEPS = 28;
-    private static final long MIN_STEP_PAUSE_MS = 8L;
-    private static final long MAX_STEP_PAUSE_MS = 14L;
-    private static final long DWELL_MIN_MS = 90L;
-    private static final long DWELL_MAX_MS = 180L;
-    /** Max perpendicular offset of a Bezier control point, as a fraction of segment length. */
-    private static final double MAX_CURVATURE = 0.45;
 
     private final MouseController controller;
+    private final int minRadiusPx;
+    private final int maxRadiusPx;
+    private final long minStepPauseMs;
+    private final long maxStepPauseMs;
+    private final long dwellMinMs;
+    private final long dwellMaxMs;
+    private final double maxCurvature;
 
     public HumanCurveStrategy(MouseController controller) {
+        this(controller, HumanCurveConfig.defaults());
+    }
+
+    public HumanCurveStrategy(MouseController controller, HumanCurveConfig config) {
         this.controller = controller;
+        HumanCurveConfig safe = config == null ? HumanCurveConfig.defaults() : config;
+
+        // Defensive normalisation: ThreadLocalRandom requires min < max for
+        // its bounded variants. Swap inverted ranges and floor at sensible
+        // minima so a typo in YAML can't crash the movement loop. (A
+        // separate task owns "reject nonsensical timing values up-front".)
+        this.minRadiusPx = Math.max(1, Math.min(safe.radiusMinPx(), safe.radiusMaxPx()));
+        this.maxRadiusPx = Math.max(this.minRadiusPx, Math.max(safe.radiusMinPx(), safe.radiusMaxPx()));
+        this.minStepPauseMs = Math.max(1L, Math.min(safe.stepPauseMinMs(), safe.stepPauseMaxMs()));
+        this.maxStepPauseMs = Math.max(this.minStepPauseMs, Math.max(safe.stepPauseMinMs(), safe.stepPauseMaxMs()));
+        this.dwellMinMs = Math.max(0L, Math.min(safe.dwellMinMs(), safe.dwellMaxMs()));
+        this.dwellMaxMs = Math.max(this.dwellMinMs, Math.max(safe.dwellMinMs(), safe.dwellMaxMs()));
+        this.maxCurvature = Math.max(0.0, safe.curvature());
     }
 
     @Override
@@ -59,7 +82,9 @@ public final class HumanCurveStrategy implements MovementStrategy {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
 
         double angle = rng.nextDouble(0.0, Math.PI * 2);
-        int radius = rng.nextInt(MIN_RADIUS_PX, MAX_RADIUS_PX + 1);
+        int radius = minRadiusPx == maxRadiusPx
+                ? minRadiusPx
+                : rng.nextInt(minRadiusPx, maxRadiusPx + 1);
 
         int targetX = origin.x + (int) Math.round(Math.cos(angle) * radius);
         int targetY = origin.y + (int) Math.round(Math.sin(angle) * radius);
@@ -68,7 +93,9 @@ public final class HumanCurveStrategy implements MovementStrategy {
                 origin.x, origin.y, targetX, targetY);
 
         traceCurve(origin, new Point(targetX, targetY), rng);
-        controller.sleep(rng.nextLong(DWELL_MIN_MS, DWELL_MAX_MS + 1));
+        controller.sleep(dwellMinMs == dwellMaxMs
+                ? dwellMinMs
+                : rng.nextLong(dwellMinMs, dwellMaxMs + 1));
         traceCurve(new Point(targetX, targetY), origin, rng);
 
         // Belt-and-braces: snap back to exact origin to defeat rounding drift.
@@ -84,9 +111,9 @@ public final class HumanCurveStrategy implements MovementStrategy {
         double px = length == 0 ? 0 : -dy / length;
         double py = length == 0 ? 0 : dx / length;
 
-        double maxOffset = length * MAX_CURVATURE;
-        double offset1 = rng.nextDouble(-maxOffset, maxOffset);
-        double offset2 = rng.nextDouble(-maxOffset, maxOffset);
+        double maxOffset = length * maxCurvature;
+        double offset1 = maxOffset > 0 ? rng.nextDouble(-maxOffset, maxOffset) : 0.0;
+        double offset2 = maxOffset > 0 ? rng.nextDouble(-maxOffset, maxOffset) : 0.0;
 
         // Place control points at ~1/3 and ~2/3 along the line, then push
         // them sideways. This is a standard cubic-Bezier "arc" construction.
@@ -96,7 +123,9 @@ public final class HumanCurveStrategy implements MovementStrategy {
         double c2y = from.y + 2.0 * dy / 3.0 + py * offset2;
 
         int steps = rng.nextInt(MIN_STEPS, MAX_STEPS + 1);
-        long stepPause = rng.nextLong(MIN_STEP_PAUSE_MS, MAX_STEP_PAUSE_MS + 1);
+        long stepPause = minStepPauseMs == maxStepPauseMs
+                ? minStepPauseMs
+                : rng.nextLong(minStepPauseMs, maxStepPauseMs + 1);
 
         int lastX = Integer.MIN_VALUE;
         int lastY = Integer.MIN_VALUE;

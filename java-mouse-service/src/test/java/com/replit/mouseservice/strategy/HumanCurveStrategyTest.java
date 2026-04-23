@@ -1,6 +1,7 @@
 package com.replit.mouseservice.strategy;
 
 import com.replit.mouseservice.action.NullMouseController;
+import com.replit.mouseservice.config.MovementConfig;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Point;
@@ -46,6 +47,35 @@ class HumanCurveStrategyTest {
                     "Move (" + p.x + ", " + p.y + ") exceeded "
                             + maxAllowedDistance + "px (" + distance + ")");
         }
+    }
+
+    @Test
+    void customConfigConstrainsRadius() {
+        MovementConfig.HumanCurveConfig tight = new MovementConfig.HumanCurveConfig(
+                3, 5, 1L, 2L, 1L, 2L, 0.0); // tiny straight hops
+        Point origin = new Point(500, 500);
+        NullMouseController controller = new NullMouseController(origin);
+        HumanCurveStrategy strategy = new HumanCurveStrategy(controller, tight);
+
+        for (int i = 0; i < 10; i++) {
+            strategy.execute();
+        }
+        assertEquals(origin, controller.currentLocation());
+        for (Point p : controller.recordedMoves()) {
+            double d = Math.hypot(p.x - origin.x, p.y - origin.y);
+            // Curvature is 0 so no perpendicular slack — radius cap is exact (5 px).
+            assertTrue(d <= 5.5, "Move " + p + " exceeded configured radius (" + d + ")");
+        }
+    }
+
+    @Test
+    void invertedRangesAreNormalisedNotCrashed() {
+        // min > max could blow up ThreadLocalRandom — strategy must self-heal.
+        MovementConfig.HumanCurveConfig inverted = new MovementConfig.HumanCurveConfig(
+                30, 10, 20L, 5L, 300L, 50L, 0.3);
+        NullMouseController controller = new NullMouseController(new Point(0, 0));
+        HumanCurveStrategy strategy = new HumanCurveStrategy(controller, inverted);
+        strategy.execute(); // must not throw
     }
 
     @Test

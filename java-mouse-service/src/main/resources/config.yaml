@@ -28,6 +28,26 @@ movement:
   # Subjective intensity hint forwarded to strategies that support it.
   # Options: subtle | moderate | visible
   intensity: "subtle"
+  # Tunables for the "human-curve" strategy. Adjust to make the simulated
+  # hand-motion subtler (smaller radius, longer pauses, lower curvature) or
+  # more visible (bigger radius, shorter pauses, higher curvature). All
+  # ranges are inclusive; per cycle a value is randomised within the range.
+  human_curve:
+    # Outbound distance (px) from the resting cursor position.
+    radius:
+      min: 15
+      max: 25
+    # Pause between sampled points along the Bezier (ms). Smaller = faster sweep.
+    step_pause_ms:
+      min: 8
+      max: 14
+    # Pause at the apex before the inbound leg starts (ms).
+    dwell_ms:
+      min: 90
+      max: 180
+    # Maximum perpendicular offset of a Bezier control point as a fraction
+    # of segment length. 0.0 = dead-straight hop, 0.45 = pronounced arc.
+    curvature: 0.45
 
 detection:
   # Inactivity (ms) that must elapse before the service starts moving the mouse.

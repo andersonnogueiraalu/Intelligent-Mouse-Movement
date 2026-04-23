@@ -12,7 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 class StrategySelectorTest {
 
     private static MovementConfig cfg(String strategy, List<MovementConfig.WeightedStrategy> mix) {
-        return new MovementConfig(strategy, MovementConfig.IntervalConfig.defaults(), "subtle", mix);
+        return new MovementConfig(strategy, MovementConfig.IntervalConfig.defaults(), "subtle", mix,
+                MovementConfig.HumanCurveConfig.defaults());
     }
 
     @Test

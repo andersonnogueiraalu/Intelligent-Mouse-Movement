@@ -35,7 +35,7 @@ public final class StrategySelector {
         MovementStrategy strategy = switch (name) {
             case MicroJitterStrategy.NAME -> new MicroJitterStrategy(controller);
             case RandomSmallMovementStrategy.NAME -> new RandomSmallMovementStrategy(controller);
-            case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller);
+            case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller, config.humanCurve());
             case MixedStrategy.NAME -> buildMixed(controller);
             default -> {
                 log.warn("Unknown movement strategy '{}'. Falling back to '{}'.",
@@ -56,7 +56,7 @@ public final class StrategySelector {
                     + "across micro-jitter, random-small, and human-curve.");
             entries.add(new MixedStrategy.Entry(new MicroJitterStrategy(controller), 1.0));
             entries.add(new MixedStrategy.Entry(new RandomSmallMovementStrategy(controller), 1.0));
-            entries.add(new MixedStrategy.Entry(new HumanCurveStrategy(controller), 1.0));
+            entries.add(new MixedStrategy.Entry(new HumanCurveStrategy(controller, config.humanCurve()), 1.0));
         } else {
             for (MovementConfig.WeightedStrategy w : mix) {
                 if (w == null || w.name() == null || w.name().isBlank()) {
@@ -88,7 +88,7 @@ public final class StrategySelector {
         return switch (name.trim().toLowerCase()) {
             case MicroJitterStrategy.NAME -> new MicroJitterStrategy(controller);
             case RandomSmallMovementStrategy.NAME -> new RandomSmallMovementStrategy(controller);
-            case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller);
+            case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller, config.humanCurve());
             // 'mixed' inside 'mix' would be nonsensical recursion — reject it.
             default -> null;
         };

@@ -87,6 +87,13 @@ movement:
     min: 40000                      # ms — earliest next move
     max: 90000                      # ms — latest next move
   intensity: "subtle"               # subtle | moderate | visible
+  # Tunables for the "human-curve" strategy. Optional — omit any subkey to
+  # keep the default. Ranges are inclusive; a value is randomised per cycle.
+  human_curve:
+    radius: { min: 15, max: 25 }    # px — outbound distance from rest
+    step_pause_ms: { min: 8, max: 14 } # ms between sampled points (smaller = faster sweep)
+    dwell_ms: { min: 90, max: 180 } # ms paused at the apex before returning
+    curvature: 0.45                 # 0.0 = dead straight, ~0.45 = pronounced arc
 
 detection:
   inactivity_threshold: 30000       # idle ms before service activates
@@ -154,6 +161,38 @@ If you notice the service flips to `PAUSED` immediately after every move
 (common on remote desktops, virtual machines, or laggy displays), bump
 `simulated_movement_grace_ms` to `1000`–`1500`. On snappy local hardware
 you can drop it to `250` for tighter responsiveness to genuine input.
+
+### Tuning the human-curve look
+
+The `human-curve` strategy reads `movement.human_curve` for its speed and
+arc. All sub-keys are optional — omit any to fall back to the default.
+
+| Setting          | Default                  | What it controls                                                                                          |
+| ---------------- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `radius`         | `{ min: 15, max: 25 }`   | Outbound distance (px) from the resting cursor position. Bigger = more visible motion.                    |
+| `step_pause_ms`  | `{ min: 8,  max: 14 }`   | Pause (ms) between sampled points along the Bezier. Smaller = faster sweep.                               |
+| `dwell_ms`       | `{ min: 90, max: 180 }`  | Pause (ms) at the apex before the inbound leg. Longer = a more "deliberate" arrival.                      |
+| `curvature`      | `0.45`                   | Max perpendicular Bezier control-point offset, as a fraction of segment length. `0.0` = straight, higher = more pronounced arc. |
+
+Profiles to copy-paste:
+
+```yaml
+# Subtle: smaller, slower, almost straight
+movement:
+  human_curve:
+    radius: { min: 8, max: 14 }
+    step_pause_ms: { min: 12, max: 20 }
+    dwell_ms: { min: 120, max: 240 }
+    curvature: 0.2
+
+# Lively: bigger, snappier, very curved
+movement:
+  human_curve:
+    radius: { min: 25, max: 45 }
+    step_pause_ms: { min: 4, max: 8 }
+    dwell_ms: { min: 60, max: 120 }
+    curvature: 0.7
+```
 
 ---
 
