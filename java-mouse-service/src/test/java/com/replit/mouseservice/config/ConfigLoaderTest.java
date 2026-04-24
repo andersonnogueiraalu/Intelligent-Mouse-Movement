@@ -1389,6 +1389,88 @@ class ConfigLoaderTest {
         }
     }
 
+    @Test
+    void mixEntryWithZeroWeightAndBadRandomSmallPresetStillWarns() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - name: "random-small"
+                          weight: 0
+                          random_small:
+                            preset: "badpreset"
+                        - name: "human-curve"
+                          weight: 1
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Zero-weight entry must be excluded from the mix list");
+            assertEquals("human-curve", config.movement().mix().get(0).name());
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("badpreset")),
+                    "WARN for bad random_small preset must be emitted even when weight is 0; got: "
+                            + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("mix[0]")),
+                    "WARN must identify the mix entry index; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m ->
+                            m.contains("random-small") && m.contains("0")),
+                    "Separate WARN for non-positive weight must still be emitted; got: "
+                            + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void mixEntryWithNegativeWeightAndBadHumanCurvePresetStillWarns() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - name: "human-curve"
+                          weight: -3
+                          human_curve:
+                            preset: "nonexistent"
+                        - name: "micro-jitter"
+                          weight: 1
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Negative-weight entry must be excluded from the mix list");
+            assertEquals("micro-jitter", config.movement().mix().get(0).name());
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("nonexistent")),
+                    "WARN for bad human_curve preset must be emitted even when weight is negative; got: "
+                            + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("mix[0]")),
+                    "WARN must identify the mix entry index; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m ->
+                            m.contains("human-curve") && m.contains("-3")),
+                    "Separate WARN for non-positive weight must still be emitted; got: "
+                            + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
     // ---- helpers ----
 
     private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {

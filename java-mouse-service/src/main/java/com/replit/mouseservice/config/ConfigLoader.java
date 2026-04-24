@@ -338,22 +338,24 @@ public final class ConfigLoader {
                 log.warn("Ignoring 'mix' entry with missing 'name': {}", entry);
                 continue;
             }
+            // Check only the preset name in any nested child strategy blocks so
+            // that misspelled presets surface a WARN that identifies this mix
+            // entry. Full structural validation is intentionally skipped here
+            // to avoid throwing ConfigValidationException for numeric-range
+            // issues inside mix entries. This runs before the weight check so
+            // that bad presets in zero/negative-weight entries are not silently
+            // swallowed.
+            String entryContext = "mix[" + i + "]";
+            warnIfUnknownRandomSmallPreset(asMap(entry.get("random_small")),
+                    entryContext + ".random_small");
+            warnIfUnknownHumanCurvePreset(asMap(entry.get("human_curve")),
+                    entryContext + ".human_curve");
             double weight = asDouble(entry.get("weight"), 1.0);
             if (weight <= 0) {
                 log.warn("Ignoring 'mix' entry '{}' with non-positive weight ({}); "
                         + "weight must be > 0.", name.trim(), weight);
                 continue;
             }
-            // Check only the preset name in any nested child strategy blocks so
-            // that misspelled presets surface a WARN that identifies this mix
-            // entry. Full structural validation is intentionally skipped here
-            // to avoid throwing ConfigValidationException for numeric-range
-            // issues inside mix entries.
-            String entryContext = "mix[" + i + "]";
-            warnIfUnknownRandomSmallPreset(asMap(entry.get("random_small")),
-                    entryContext + ".random_small");
-            warnIfUnknownHumanCurvePreset(asMap(entry.get("human_curve")),
-                    entryContext + ".human_curve");
             out.add(new MovementConfig.WeightedStrategy(name.trim(), weight));
         }
         return out;
