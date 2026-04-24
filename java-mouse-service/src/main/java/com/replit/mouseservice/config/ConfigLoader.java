@@ -248,7 +248,8 @@ public final class ConfigLoader {
                     MovementConfig.RandomSmallPreset.fromName(presetName);
             if (preset != null) {
                 base = preset.config();
-                log.info("random_small preset '{}' active.", presetName);
+                log.info("random_small preset '{}' active.",
+                        preset.name().toLowerCase(java.util.Locale.ROOT));
             } else {
                 log.warn("Unknown random_small preset '{}'; ignoring and using defaults. "
                         + "Valid values: subtle, balanced, lively.", presetName);
