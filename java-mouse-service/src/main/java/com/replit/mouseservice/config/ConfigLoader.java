@@ -162,11 +162,34 @@ public final class ConfigLoader {
     private static DetectionConfig parseDetection(Map<String, Object> map) {
         DetectionConfig defaults = DetectionConfig.defaults();
         if (map == null) return defaults;
-        return new DetectionConfig(
-                asLong(map.get("inactivity_threshold"), defaults.inactivityThreshold()),
-                asLong(map.get("check_interval"), defaults.checkInterval()),
-                asLong(map.get("simulated_movement_grace_ms"), defaults.simulatedMovementGraceMs())
-        );
+
+        long inactivityThreshold = asLong(
+                map.get("inactivity_threshold"), defaults.inactivityThreshold());
+        if (inactivityThreshold <= 0) {
+            log.warn("detection.inactivity_threshold ({}) must be > 0 ms; "
+                            + "ignoring and using default ({} ms).",
+                    inactivityThreshold, defaults.inactivityThreshold());
+            inactivityThreshold = defaults.inactivityThreshold();
+        }
+
+        long checkInterval = asLong(map.get("check_interval"), defaults.checkInterval());
+        if (checkInterval <= 0) {
+            log.warn("detection.check_interval ({}) must be > 0 ms; "
+                            + "ignoring and using default ({} ms).",
+                    checkInterval, defaults.checkInterval());
+            checkInterval = defaults.checkInterval();
+        }
+
+        long graceMs = asLong(
+                map.get("simulated_movement_grace_ms"), defaults.simulatedMovementGraceMs());
+        if (graceMs < 0) {
+            log.warn("detection.simulated_movement_grace_ms ({}) must be >= 0 ms; "
+                            + "clamping to 0.",
+                    graceMs);
+            graceMs = 0L;
+        }
+
+        return new DetectionConfig(inactivityThreshold, checkInterval, graceMs);
     }
 
     private static LoggingConfig parseLogging(Map<String, Object> map) {

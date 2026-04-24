@@ -285,6 +285,88 @@ class ConfigLoaderTest {
         assertEquals(BehaviorConfig.TrayLabels.defaults(), config.behavior().trayLabels());
     }
 
+    // ---- detection validation ----
+
+    @Test
+    void nonPositiveInactivityThresholdFallsBackToDefault() {
+        String yaml = "detection:\n  inactivity_threshold: 0\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(DetectionConfig.defaults().inactivityThreshold(),
+                config.detection().inactivityThreshold(),
+                "Zero inactivity_threshold must fall back to default");
+    }
+
+    @Test
+    void negativeInactivityThresholdFallsBackToDefault() {
+        String yaml = "detection:\n  inactivity_threshold: -30000\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(DetectionConfig.defaults().inactivityThreshold(),
+                config.detection().inactivityThreshold(),
+                "Negative inactivity_threshold must fall back to default");
+    }
+
+    @Test
+    void nonPositiveCheckIntervalFallsBackToDefault() {
+        String yaml = "detection:\n  check_interval: 0\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(DetectionConfig.defaults().checkInterval(),
+                config.detection().checkInterval(),
+                "Zero check_interval must fall back to default");
+    }
+
+    @Test
+    void negativeCheckIntervalFallsBackToDefault() {
+        String yaml = "detection:\n  check_interval: -1\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(DetectionConfig.defaults().checkInterval(),
+                config.detection().checkInterval(),
+                "Negative check_interval must fall back to default");
+    }
+
+    @Test
+    void zeroSimulatedMovementGraceMsIsAllowed() {
+        String yaml = "detection:\n  simulated_movement_grace_ms: 0\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.detection().simulatedMovementGraceMs(),
+                "Zero simulated_movement_grace_ms must be accepted as-is");
+    }
+
+    @Test
+    void negativeSimulatedMovementGraceMsIsClampedToZero() {
+        String yaml = "detection:\n  simulated_movement_grace_ms: -500\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.detection().simulatedMovementGraceMs(),
+                "Negative simulated_movement_grace_ms must be clamped to 0");
+    }
+
+    @Test
+    void validDetectionValuesPassThroughUnchanged() {
+        String yaml = """
+                detection:
+                  inactivity_threshold: 10000
+                  check_interval: 2000
+                  simulated_movement_grace_ms: 500
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(10_000L, config.detection().inactivityThreshold());
+        assertEquals(2_000L, config.detection().checkInterval());
+        assertEquals(500L, config.detection().simulatedMovementGraceMs());
+    }
+
     @Test
     void missingSectionsKeepDefaults() {
         String yaml = "movement:\n  strategy: \"random-small\"\n";
