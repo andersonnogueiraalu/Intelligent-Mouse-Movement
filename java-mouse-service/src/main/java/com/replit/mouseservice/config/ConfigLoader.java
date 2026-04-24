@@ -224,26 +224,52 @@ public final class ConfigLoader {
                 radiusMin, radiusMax, stepMin, stepMax, dwellMin, dwellMax, curvature);
     }
 
+    /**
+     * Parses {@code movement.random_small}.
+     *
+     * <p>Resolution order for every field:
+     * <ol>
+     *   <li>Explicit sub-key in YAML (highest priority).</li>
+     *   <li>Values from the named {@code preset}, if one is given.</li>
+     *   <li>{@code defaults} passed in (hard-coded defaults, lowest priority).</li>
+     * </ol>
+     */
     private static MovementConfig.RandomSmallConfig parseRandomSmall(
             Map<String, Object> map,
             MovementConfig.RandomSmallConfig defaults) {
         if (map == null) return defaults;
 
-        Map<String, Object> radius = asMap(map.get("radius"));
-        int radiusMin = radius == null ? defaults.radiusMinPx()
-                : (int) asLong(radius.get("min"), defaults.radiusMinPx());
-        int radiusMax = radius == null ? defaults.radiusMaxPx()
-                : (int) asLong(radius.get("max"), defaults.radiusMaxPx());
+        // Resolve preset — its values become the per-field fallback so that
+        // any explicit sub-key still wins.
+        MovementConfig.RandomSmallConfig base = defaults;
+        String presetName = asString(map.get("preset"), null);
+        if (presetName != null) {
+            MovementConfig.RandomSmallPreset preset =
+                    MovementConfig.RandomSmallPreset.fromName(presetName);
+            if (preset != null) {
+                base = preset.config();
+                log.debug("random_small preset '{}' applied as base configuration.", presetName);
+            } else {
+                log.warn("Unknown random_small preset '{}'; ignoring and using defaults. "
+                        + "Valid values: subtle, balanced, lively.", presetName);
+            }
+        }
 
-        int hopCount = (int) asLong(map.get("hop_count"), defaults.hopCount());
+        Map<String, Object> radius = asMap(map.get("radius"));
+        int radiusMin = radius == null ? base.radiusMinPx()
+                : (int) asLong(radius.get("min"), base.radiusMinPx());
+        int radiusMax = radius == null ? base.radiusMaxPx()
+                : (int) asLong(radius.get("max"), base.radiusMaxPx());
+
+        int hopCount = (int) asLong(map.get("hop_count"), base.hopCount());
 
         Map<String, Object> hopPause = asMap(map.get("hop_pause_ms"));
-        long hopPauseMin = hopPause == null ? defaults.hopPauseMinMs()
-                : asLong(hopPause.get("min"), defaults.hopPauseMinMs());
-        long hopPauseMax = hopPause == null ? defaults.hopPauseMaxMs()
-                : asLong(hopPause.get("max"), defaults.hopPauseMaxMs());
+        long hopPauseMin = hopPause == null ? base.hopPauseMinMs()
+                : asLong(hopPause.get("min"), base.hopPauseMinMs());
+        long hopPauseMax = hopPause == null ? base.hopPauseMaxMs()
+                : asLong(hopPause.get("max"), base.hopPauseMaxMs());
 
-        long holdMs = asLong(map.get("hold_ms"), defaults.holdMs());
+        long holdMs = asLong(map.get("hold_ms"), base.holdMs());
 
         // --- validation ---
         if (radiusMin < 0) {

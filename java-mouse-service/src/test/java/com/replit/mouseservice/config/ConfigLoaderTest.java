@@ -1037,6 +1037,154 @@ class ConfigLoaderTest {
         assertEquals(0.45, config.movement().humanCurve().curvature(), 1e-9);
     }
 
+    // ---- RandomSmallPreset tests ----
+
+    @Test
+    void randomSmallSubtlePresetSetsAllFields() {
+        String yaml = """
+                movement:
+                  random_small:
+                    preset: subtle
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        MovementConfig.RandomSmallConfig rs = config.movement().randomSmall();
+        MovementConfig.RandomSmallConfig expected =
+                MovementConfig.RandomSmallPreset.SUBTLE.config();
+        assertEquals(expected.radiusMinPx(),   rs.radiusMinPx(),   "radiusMinPx");
+        assertEquals(expected.radiusMaxPx(),   rs.radiusMaxPx(),   "radiusMaxPx");
+        assertEquals(expected.hopCount(),      rs.hopCount(),      "hopCount");
+        assertEquals(expected.hopPauseMinMs(), rs.hopPauseMinMs(), "hopPauseMinMs");
+        assertEquals(expected.hopPauseMaxMs(), rs.hopPauseMaxMs(), "hopPauseMaxMs");
+        assertEquals(expected.holdMs(),        rs.holdMs(),        "holdMs");
+    }
+
+    @Test
+    void randomSmallBalancedPresetSetsAllFields() {
+        String yaml = """
+                movement:
+                  random_small:
+                    preset: balanced
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        MovementConfig.RandomSmallConfig rs = config.movement().randomSmall();
+        MovementConfig.RandomSmallConfig expected =
+                MovementConfig.RandomSmallPreset.BALANCED.config();
+        assertEquals(expected.radiusMinPx(),   rs.radiusMinPx(),   "radiusMinPx");
+        assertEquals(expected.radiusMaxPx(),   rs.radiusMaxPx(),   "radiusMaxPx");
+        assertEquals(expected.hopCount(),      rs.hopCount(),      "hopCount");
+        assertEquals(expected.hopPauseMinMs(), rs.hopPauseMinMs(), "hopPauseMinMs");
+        assertEquals(expected.hopPauseMaxMs(), rs.hopPauseMaxMs(), "hopPauseMaxMs");
+        assertEquals(expected.holdMs(),        rs.holdMs(),        "holdMs");
+    }
+
+    @Test
+    void randomSmallLivelyPresetSetsAllFields() {
+        String yaml = """
+                movement:
+                  random_small:
+                    preset: lively
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        MovementConfig.RandomSmallConfig rs = config.movement().randomSmall();
+        MovementConfig.RandomSmallConfig expected =
+                MovementConfig.RandomSmallPreset.LIVELY.config();
+        assertEquals(expected.radiusMinPx(),   rs.radiusMinPx(),   "radiusMinPx");
+        assertEquals(expected.radiusMaxPx(),   rs.radiusMaxPx(),   "radiusMaxPx");
+        assertEquals(expected.hopCount(),      rs.hopCount(),      "hopCount");
+        assertEquals(expected.hopPauseMinMs(), rs.hopPauseMinMs(), "hopPauseMinMs");
+        assertEquals(expected.hopPauseMaxMs(), rs.hopPauseMaxMs(), "hopPauseMaxMs");
+        assertEquals(expected.holdMs(),        rs.holdMs(),        "holdMs");
+    }
+
+    @Test
+    void randomSmallPresetCaseInsensitive() {
+        String yaml = """
+                movement:
+                  random_small:
+                    preset: LIVELY
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        MovementConfig.RandomSmallConfig expected =
+                MovementConfig.RandomSmallPreset.LIVELY.config();
+        assertEquals(expected.radiusMinPx(), config.movement().randomSmall().radiusMinPx());
+    }
+
+    @Test
+    void randomSmallExplicitKeyOverridesPreset() {
+        String yaml = """
+                movement:
+                  random_small:
+                    preset: subtle
+                    hold_ms: 999
+                    hop_count: 7
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        MovementConfig.RandomSmallConfig rs = config.movement().randomSmall();
+        MovementConfig.RandomSmallConfig subtleBase =
+                MovementConfig.RandomSmallPreset.SUBTLE.config();
+
+        assertEquals(999L, rs.holdMs(),   "explicit hold_ms must override preset");
+        assertEquals(7,    rs.hopCount(), "explicit hop_count must override preset");
+        assertEquals(subtleBase.radiusMinPx(), rs.radiusMinPx(),
+                "non-overridden field must come from preset");
+        assertEquals(subtleBase.radiusMaxPx(), rs.radiusMaxPx(),
+                "non-overridden field must come from preset");
+    }
+
+    @Test
+    void randomSmallUnknownPresetIsIgnoredAndWarned() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      random_small:
+                        preset: ultra
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("ultra")),
+                    "Expected WARN mentioning the unknown preset name; got: " + warnMessages);
+
+            MovementConfig.RandomSmallConfig defaults =
+                    MovementConfig.RandomSmallConfig.defaults();
+            assertEquals(defaults.radiusMinPx(), config.movement().randomSmall().radiusMinPx(),
+                    "Unknown preset should fall back to hard-coded defaults");
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void randomSmallPresetWithNoOtherKeysMatchesPresetExactly() {
+        for (MovementConfig.RandomSmallPreset preset : MovementConfig.RandomSmallPreset.values()) {
+            String yaml = "movement:\n  random_small:\n    preset: "
+                    + preset.name().toLowerCase(java.util.Locale.ROOT) + "\n";
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            MovementConfig.RandomSmallConfig rs = config.movement().randomSmall();
+            MovementConfig.RandomSmallConfig expected = preset.config();
+            assertEquals(expected, rs,
+                    "Preset " + preset.name() + " should produce exact match with no overrides");
+        }
+    }
+
     // ---- helpers ----
 
     private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {

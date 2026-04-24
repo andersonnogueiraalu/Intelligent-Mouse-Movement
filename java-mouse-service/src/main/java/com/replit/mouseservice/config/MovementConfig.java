@@ -116,6 +116,58 @@ public record MovementConfig(
     }
 
     /**
+     * Named presets for the {@code random-small} strategy.  A preset sets all
+     * six sub-keys at once; any sub-key specified explicitly in the YAML
+     * still overrides the preset value.
+     *
+     * <p>YAML usage:
+     * <pre>{@code
+     * movement:
+     *   random_small:
+     *     preset: balanced      # subtle | balanced | lively
+     *     hold_ms: 200          # optional override — wins over the preset
+     * }</pre>
+     */
+    public enum RandomSmallPreset {
+
+        /** Tiny, near-invisible nudges with a gentle pace. */
+        SUBTLE  (new RandomSmallConfig(2,  5, 2, 30L, 30L, 100L)),
+
+        /**
+         * Moderate hops and pace — equivalent to the hard-coded defaults.
+         * This is the default when no {@code preset} key is specified.
+         */
+        BALANCED(new RandomSmallConfig(5, 10, 3, 20L, 20L, 150L)),
+
+        /** Bigger, brisker hops — clearly a cursor moving with intent. */
+        LIVELY  (new RandomSmallConfig(10, 20, 5, 10L, 25L, 80L));
+
+        private final RandomSmallConfig config;
+
+        RandomSmallPreset(RandomSmallConfig config) {
+            this.config = config;
+        }
+
+        /** The full {@link RandomSmallConfig} this preset expands to. */
+        public RandomSmallConfig config() {
+            return config;
+        }
+
+        /**
+         * Resolves a preset by case-insensitive name, or returns {@code null}
+         * if the name is not recognized.
+         */
+        public static RandomSmallPreset fromName(String name) {
+            return switch (name.toLowerCase(java.util.Locale.ROOT).strip()) {
+                case "subtle"   -> SUBTLE;
+                case "balanced" -> BALANCED;
+                case "lively"   -> LIVELY;
+                default         -> null;
+            };
+        }
+    }
+
+    /**
      * Named presets for the {@code human-curve} strategy.  A preset sets all
      * seven sub-keys at once; any sub-key specified explicitly in the YAML
      * still overrides the preset value.

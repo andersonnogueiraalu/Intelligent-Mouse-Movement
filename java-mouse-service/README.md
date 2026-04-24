@@ -176,8 +176,38 @@ you can drop it to `250` for tighter responsiveness to genuine input.
 The `random-small` strategy reads `movement.random_small` for its motion
 shape. All sub-keys are optional — omit any to keep the default.
 
+#### Presets (one-liner option)
+
+The fastest way to change the feel is the `preset` key:
+
+```yaml
+movement:
+  random_small:
+    preset: balanced    # subtle | balanced | lively
+```
+
+| Preset     | Feel                                                       |
+| ---------- | ---------------------------------------------------------- |
+| `subtle`   | Tiny 2–5 px nudges, 2 hops, fixed 30 ms pause — barely noticeable. |
+| `balanced` | Default feel — 5–10 px, 3 hops, fixed 20 ms pause, 150 ms hold. |
+| `lively`   | Bigger 10–20 px hops, 5 steps, 10–25 ms variable pause — clearly visible. |
+
+Any explicit sub-key you add **overrides** the corresponding preset value:
+
+```yaml
+movement:
+  random_small:
+    preset: subtle      # sets all six fields to the subtle defaults…
+    hold_ms: 200        # …but this explicit key wins for hold_ms only
+```
+
+Resolution order (highest → lowest): explicit sub-key → preset value → hard-coded default.
+
+#### Individual knobs
+
 | Key                    | Default | Accepted range | What it controls |
 | ---------------------- | ------- | -------------- | ---------------- |
+| `preset`               | *(none)* | `subtle`, `balanced`, `lively` | Named baseline. Overridden by any explicit sub-key below. |
 | `radius.min`           | `5`     | `>= 0`, `<= radius.max` | Minimum px the cursor steps away from the rest point each cycle. |
 | `radius.max`           | `10`    | `>= 0`, `>= radius.min` | Maximum px — actual distance is chosen at random in `[min, max]`. |
 | `hop_count`            | `3`     | `>= 1`         | Number of intermediate steps on the outbound leg (and the same number on return). Higher values make the motion smoother but slower. |
