@@ -158,12 +158,13 @@ public record MovementConfig(
          * if the name is not recognized.
          */
         public static RandomSmallPreset fromName(String name) {
-            return switch (name.toLowerCase(java.util.Locale.ROOT).strip()) {
-                case "subtle"   -> SUBTLE;
-                case "balanced" -> BALANCED;
-                case "lively"   -> LIVELY;
-                default         -> null;
-            };
+            String normalized = name.strip().toLowerCase(java.util.Locale.ROOT);
+            for (RandomSmallPreset preset : values()) {
+                if (preset.name().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
+                    return preset;
+                }
+            }
+            return null;
         }
     }
 
@@ -210,12 +211,13 @@ public record MovementConfig(
          * if the name is not recognized.
          */
         public static HumanCurvePreset fromName(String name) {
-            return switch (name.toLowerCase(java.util.Locale.ROOT).strip()) {
-                case "subtle"   -> SUBTLE;
-                case "balanced" -> BALANCED;
-                case "lively"   -> LIVELY;
-                default         -> null;
-            };
+            String normalized = name.strip().toLowerCase(java.util.Locale.ROOT);
+            for (HumanCurvePreset preset : values()) {
+                if (preset.name().toLowerCase(java.util.Locale.ROOT).equals(normalized)) {
+                    return preset;
+                }
+            }
+            return null;
         }
     }
 }
