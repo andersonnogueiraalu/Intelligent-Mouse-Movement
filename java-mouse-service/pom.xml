@@ -233,83 +233,26 @@
                 <plugins>
 
                     <!--
-                        jsign MUST be declared BEFORE jpackage in this list.
-                        Maven executes same-phase plugin executions in plugin
-                        declaration order; this guarantees that sign-launcher-exe
-                        (package phase) runs before build-msi (also package phase),
-                        so the EXE is already signed when jpackage seals it into
-                        the MSI.
+                        Two-phase jpackage build that allows signing the launcher
+                        .exe BEFORE it is sealed inside the MSI.
 
-                        sign-launcher-exe  — package phase
-                        sign-msi           — pre-integration-test phase
-                                             (unsigned builds run mvn … package;
-                                              signed builds run mvn … verify)
-                    -->
-                    <plugin>
-                        <groupId>net.jsign</groupId>
-                        <artifactId>jsign-maven-plugin</artifactId>
-                        <version>7.0</version>
-                        <executions>
+                        The fat JAR is produced by maven-shade-plugin at the
+                        `package` phase (in the base build section above).  All
+                        jpackage and jsign steps therefore run in POST-package
+                        lifecycle phases, which guarantees the JAR already exists:
 
-                            <!--
-                                Sign the launcher .exe produced by the
-                                build-app-image jpackage step (prepare-package
-                                phase) before it gets packaged into the MSI.
-                                Path: target/app-image/<AppName>/<AppName>.exe
-                            -->
-                            <execution>
-                                <id>sign-launcher-exe</id>
-                                <phase>package</phase>
-                                <goals>
-                                    <goal>sign</goal>
-                                </goals>
-                                <configuration>
-                                    <skip>${codesign.skip}</skip>
-                                    <file>${project.build.directory}/app-image/${jpackage.app.name}/${jpackage.app.name}.exe</file>
-                                    <keystore>${codesign.pfx}</keystore>
-                                    <keystoreType>PKCS12</keystoreType>
-                                    <keystorePassword>${codesign.pfx.password}</keystorePassword>
-                                    <alias>${codesign.alias}</alias>
-                                    <tsaurl>${codesign.tsa.url}</tsaurl>
-                                    <name>${project.name}</name>
-                                </configuration>
-                            </execution>
+                          pre-integration-test  — build-app-image
+                          integration-test      — sign-launcher-exe  (skipped when
+                                                  codesign.skip=true, the default)
+                          post-integration-test — build-msi (uses the already-signed
+                                                  or unsigned EXE from app-image)
+                          verify                — sign-msi  (skipped when skip=true)
 
-                            <!--
-                                Sign the sealed MSI after jpackage has built it
-                                from the (optionally signed) app-image.
-                                Bound to pre-integration-test so the signed build
-                                command is:  mvn … -Dcodesign.skip=false … verify
-                                Unsigned builds stop at `package` and skip this.
-                            -->
-                            <execution>
-                                <id>sign-msi</id>
-                                <phase>pre-integration-test</phase>
-                                <goals>
-                                    <goal>sign</goal>
-                                </goals>
-                                <configuration>
-                                    <skip>${codesign.skip}</skip>
-                                    <file>${project.build.directory}/installer/${jpackage.app.name}-${project.version}.msi</file>
-                                    <keystore>${codesign.pfx}</keystore>
-                                    <keystoreType>PKCS12</keystoreType>
-                                    <keystorePassword>${codesign.pfx.password}</keystorePassword>
-                                    <alias>${codesign.alias}</alias>
-                                    <tsaurl>${codesign.tsa.url}</tsaurl>
-                                    <name>${project.name}</name>
-                                </configuration>
-                            </execution>
-
-                        </executions>
-                    </plugin>
-
-                    <!--
-                        Two-execution jpackage build:
-                          build-app-image (prepare-package) — raw EXE + JRE dir
-                          build-msi       (package)         — MSI from app-image
-                        Declaring this AFTER jsign ensures that within the
-                        package phase Maven runs sign-launcher-exe first and
-                        build-msi second.
+                        Both unsigned and signed builds use the same lifecycle
+                        target so the output path is always predictable:
+                          unsigned:  mvn -Pwindows-installer clean verify
+                          signed:    mvn -Pwindows-installer -Dcodesign.skip=false
+                                         clean verify
                     -->
                     <plugin>
                         <groupId>org.panteleyev</groupId>
@@ -318,15 +261,13 @@
                         <executions>
 
                             <!--
-                                Phase 1 — app-image: produce the raw application
-                                directory containing the launcher .exe and the
-                                bundled JRE.  The EXE can then be signed by the
-                                sign-launcher-exe jsign execution (package phase)
-                                before the MSI is assembled.
+                                Step 1: produce the raw application directory
+                                (launcher EXE + bundled JRE).  The EXE can be
+                                signed in the next phase before the MSI is built.
                             -->
                             <execution>
                                 <id>build-app-image</id>
-                                <phase>prepare-package</phase>
+                                <phase>pre-integration-test</phase>
                                 <goals>
                                     <goal>jpackage</goal>
                                 </goals>
@@ -350,14 +291,14 @@
                             </execution>
 
                             <!--
-                                Phase 2 — MSI: package the app-image (with the
-                                already-signed .exe) into a Windows installer.
-                                Uses appImage input so jpackage does not
-                                re-create the launcher binary from scratch.
+                                Step 3: wrap the (optionally signed) app-image
+                                into an MSI using the appImage parameter so
+                                jpackage re-uses the existing EXE rather than
+                                creating a fresh, unsigned one.
                             -->
                             <execution>
                                 <id>build-msi</id>
-                                <phase>package</phase>
+                                <phase>post-integration-test</phase>
                                 <goals>
                                     <goal>jpackage</goal>
                                 </goals>
@@ -368,12 +309,6 @@
                                     <description>${project.description}</description>
                                     <copyright>Copyright (c) Replit</copyright>
 
-                                    <!--
-                                        Point jpackage at the app-image directory
-                                        rather than re-building from the JAR; this
-                                        preserves any Authenticode signature applied
-                                        to the .exe in the previous step.
-                                    -->
                                     <appImage>${project.build.directory}/app-image/${jpackage.app.name}</appImage>
 
                                     <destination>${project.build.directory}/installer</destination>
@@ -393,6 +328,79 @@
                                     <winShortcutPrompt>true</winShortcutPrompt>
                                     <!-- Stable upgrade GUID so MSI upgrades don't duplicate. -->
                                     <winUpgradeUuid>4f3c0f8a-3b8b-4d67-9b6e-9a3f1b7c1c10</winUpgradeUuid>
+                                </configuration>
+                            </execution>
+
+                        </executions>
+                    </plugin>
+
+                    <!--
+                        Authenticode signing via jsign — a pure-Java Authenticode
+                        implementation that works on any OS (no Windows SDK needed).
+
+                        sign-launcher-exe: integration-test phase (step 2 — after
+                          app-image is built, before MSI is assembled).
+                        sign-msi: verify phase (step 4 — after MSI is sealed).
+
+                        Both executions skip silently when codesign.skip=true
+                        (the default), so unsigned builds produce a functional
+                        but unsigned installer with zero extra configuration.
+
+                        jsign parameter names (net.jsign:jsign-maven-plugin:7.0):
+                          keystore  — path to the .pfx / .p12 file
+                          storetype — PKCS12 for a PFX file
+                          storepass — password protecting the keystore
+                          alias     — cert alias (auto-detected when empty)
+                          tsaurl    — RFC-3161 timestamp authority URL
+                    -->
+                    <plugin>
+                        <groupId>net.jsign</groupId>
+                        <artifactId>jsign-maven-plugin</artifactId>
+                        <version>7.0</version>
+                        <executions>
+
+                            <!--
+                                Step 2: sign the launcher .exe before it is
+                                packaged into the MSI.
+                                EXE path: target/app-image/<AppName>/<AppName>.exe
+                            -->
+                            <execution>
+                                <id>sign-launcher-exe</id>
+                                <phase>integration-test</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${codesign.skip}</skip>
+                                    <file>${project.build.directory}/app-image/${jpackage.app.name}/${jpackage.app.name}.exe</file>
+                                    <keystore>${codesign.pfx}</keystore>
+                                    <storetype>PKCS12</storetype>
+                                    <storepass>${codesign.pfx.password}</storepass>
+                                    <alias>${codesign.alias}</alias>
+                                    <tsaurl>${codesign.tsa.url}</tsaurl>
+                                    <name>${project.name}</name>
+                                </configuration>
+                            </execution>
+
+                            <!--
+                                Step 4: sign the sealed MSI.
+                                MSI path: target/installer/<AppName>-<version>.msi
+                            -->
+                            <execution>
+                                <id>sign-msi</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${codesign.skip}</skip>
+                                    <file>${project.build.directory}/installer/${jpackage.app.name}-${project.version}.msi</file>
+                                    <keystore>${codesign.pfx}</keystore>
+                                    <storetype>PKCS12</storetype>
+                                    <storepass>${codesign.pfx.password}</storepass>
+                                    <alias>${codesign.alias}</alias>
+                                    <tsaurl>${codesign.tsa.url}</tsaurl>
+                                    <name>${project.name}</name>
                                 </configuration>
                             </execution>
 

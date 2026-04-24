@@ -289,7 +289,7 @@ Prerequisites (on a Windows build machine):
 Build:
 
 ```powershell
-mvn -Pwindows-installer clean package
+mvn -Pwindows-installer clean verify
 ```
 
 The installer is written to:
@@ -362,18 +362,23 @@ export CODESIGN_PFX=/opt/secrets/my-certificate.pfx
 export CODESIGN_PFX_PASSWORD=pfx-password-here
 ```
 
-Then build with `-Dcodesign.skip=false` and run through the `verify`
-lifecycle (so that the MSI-signing step at the `pre-integration-test`
-phase is included):
+Then build with `-Dcodesign.skip=false`:
 
 ```powershell
 mvn -Pwindows-installer -Dcodesign.skip=false clean verify
 ```
 
-The build sequence for a signed installer is:
-1. `prepare-package` — jpackage creates the app-image with the launcher EXE
-2. `package` — jsign signs the EXE, then jpackage packages it into the MSI
-3. `pre-integration-test` — jsign signs the MSI
+All jpackage and signing steps run in post-`package` lifecycle phases so
+the fat JAR (produced by the shade plugin at `package`) is guaranteed to
+exist when jpackage reads it:
+
+| Phase | Step |
+|---|---|
+| `package` | maven-shade-plugin produces the fat JAR |
+| `pre-integration-test` | jpackage creates the app-image (EXE + JRE dir) |
+| `integration-test` | jsign signs the launcher EXE *(skipped if `codesign.skip=true`)* |
+| `post-integration-test` | jpackage packages the (signed) app-image into the MSI |
+| `verify` | jsign signs the MSI *(skipped if `codesign.skip=true`)* |
 
 Signatures include an RFC-3161 counter-signature from DigiCert's TSA by
 default, so the installer stays trusted after the certificate expires.
@@ -414,13 +419,15 @@ signtool verify /pa /v `
 #### Unsigned builds
 
 Omitting `-Dcodesign.skip=false` (or setting `-Dcodesign.skip=true`)
-skips both signing steps. The resulting MSI is fully functional but will
-trigger SmartScreen on first run. Unsigned builds can stop at `package`:
+skips both jsign steps. The resulting MSI is fully functional but will
+trigger SmartScreen on first run. The build command is the same:
 
 ```powershell
-mvn -Pwindows-installer clean package
+mvn -Pwindows-installer clean verify
 ```
 
+The two jsign executions exit immediately without touching any files
+when `codesign.skip=true` (the default), so no certificate is needed.
 This is the default for everyday developer builds.
 
 ---
