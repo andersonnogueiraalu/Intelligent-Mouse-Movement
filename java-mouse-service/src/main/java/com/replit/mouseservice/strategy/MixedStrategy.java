@@ -27,6 +27,14 @@ public final class MixedStrategy implements MovementStrategy {
     private final double totalWeight;
     private final DoubleSupplier randomSource;
 
+    /**
+     * The child strategy that was selected on the most recent {@link #execute()}
+     * call, or {@code null} if {@code execute()} has never been called.
+     * Written by the scheduler thread before the child runs; safe to read from
+     * the same thread immediately after {@code execute()} returns.
+     */
+    private volatile MovementStrategy lastPicked;
+
     public MixedStrategy(List<Entry> entries) {
         this(entries, () -> ThreadLocalRandom.current().nextDouble());
     }
@@ -62,9 +70,19 @@ public final class MixedStrategy implements MovementStrategy {
         return NAME;
     }
 
+    /**
+     * Returns the child strategy that was selected on the most recent
+     * {@link #execute()} call, or {@code null} if {@code execute()} has not
+     * yet been called.
+     */
+    public MovementStrategy lastPicked() {
+        return lastPicked;
+    }
+
     @Override
     public void execute() {
         MovementStrategy chosen = pick();
+        lastPicked = chosen;
         log.debug("MixedStrategy picked '{}' for this cycle.", chosen.name());
         chosen.execute();
     }

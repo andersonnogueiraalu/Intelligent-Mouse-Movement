@@ -3,6 +3,7 @@ package com.replit.mouseservice.control;
 import com.replit.mouseservice.config.MovementConfig;
 import com.replit.mouseservice.state.ServiceState;
 import com.replit.mouseservice.state.ServiceStateManager;
+import com.replit.mouseservice.strategy.MixedStrategy;
 import com.replit.mouseservice.strategy.MovementStrategy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -154,13 +155,14 @@ public final class MovementScheduler {
                         activityDetector.inactivityThresholdMs());
                 return; // reschedule with checkIntervalMs for fast idle detection
             }
-            log.info("idle — moving via '{}' (idle for {} ms, threshold {} ms).",
-                    strategy.name(),
-                    activityDetector.currentIdleMs(),
-                    activityDetector.inactivityThresholdMs());
             simulatedMovementListener.beginSimulatedMovement();
             try {
                 strategy.execute();
+                // Log after execute() so MixedStrategy's lastPicked() is already set.
+                log.info("idle — moving via {} (idle for {} ms, threshold {} ms).",
+                        strategyLabel(),
+                        activityDetector.currentIdleMs(),
+                        activityDetector.inactivityThresholdMs());
             } finally {
                 simulatedMovementListener.endSimulatedMovement();
             }
@@ -175,6 +177,25 @@ public final class MovementScheduler {
                 scheduleNext(rescheduleMs);
             }
         }
+    }
+
+    /**
+     * Returns a human-readable strategy label for the INFO log.
+     * For a {@link MixedStrategy} it appends the child that just ran, giving
+     * {@code 'mixed' -> 'human-curve'} style output. For every other strategy
+     * it returns just {@code 'strategy-name'}.
+     *
+     * <p>Must be called <em>after</em> {@code strategy.execute()} so that
+     * {@link MixedStrategy#lastPicked()} is already populated.
+     */
+    private String strategyLabel() {
+        if (strategy instanceof MixedStrategy ms) {
+            MovementStrategy child = ms.lastPicked();
+            if (child != null) {
+                return "'" + strategy.name() + "' -> '" + child.name() + "'";
+            }
+        }
+        return "'" + strategy.name() + "'";
     }
 
     private long nextDelayMs() {

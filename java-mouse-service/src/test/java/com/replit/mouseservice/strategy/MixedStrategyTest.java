@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -69,6 +70,49 @@ class MixedStrategyTest {
                 () -> new MixedStrategy(List.of(new MixedStrategy.Entry(a, 0.0))));
         assertThrows(IllegalArgumentException.class,
                 () -> new MixedStrategy(List.of(new MixedStrategy.Entry(a, -1.0))));
+    }
+
+    // ---- lastPicked() tests ----
+
+    @Test
+    void lastPickedIsNullBeforeFirstExecute() {
+        MixedStrategy mix = new MixedStrategy(List.of(
+                new MixedStrategy.Entry(new NamedStub("a"), 1.0)));
+        assertNull(mix.lastPicked(), "lastPicked() must be null before execute() is called");
+    }
+
+    @Test
+    void lastPickedReturnsChosenChildAfterExecute() {
+        MovementStrategy a = new NamedStub("a");
+        MovementStrategy b = new NamedStub("b");
+        MixedStrategy mix = new MixedStrategy(
+                List.of(new MixedStrategy.Entry(a, 1.0),
+                        new MixedStrategy.Entry(b, 1.0)),
+                () -> 0.0); // always picks 'a'
+
+        mix.execute();
+
+        assertSame(a, mix.lastPicked(), "lastPicked() should return the strategy that just ran");
+    }
+
+    @Test
+    void lastPickedUpdatesOnSubsequentExecutes() {
+        MovementStrategy a = new NamedStub("a");
+        MovementStrategy b = new NamedStub("b");
+
+        // Flip between the two entries deterministically.
+        int[] call = {0};
+        double[] values = {0.0, 0.9}; // 0.0 → a, 0.9 → b (totalWeight=2, boundaries at 1)
+        MixedStrategy mix = new MixedStrategy(
+                List.of(new MixedStrategy.Entry(a, 1.0),
+                        new MixedStrategy.Entry(b, 1.0)),
+                () -> values[call[0]++ % 2]);
+
+        mix.execute();
+        assertSame(a, mix.lastPicked(), "first call should pick 'a'");
+
+        mix.execute();
+        assertSame(b, mix.lastPicked(), "second call should pick 'b'");
     }
 
     private static final class NamedStub implements MovementStrategy {
