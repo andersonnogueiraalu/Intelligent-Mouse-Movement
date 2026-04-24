@@ -378,21 +378,34 @@ class ConfigLoaderTest {
     }
 
     @Test
-    void unknownPresetThrowsValidationException() {
-        String yaml = """
-                movement:
-                  human_curve:
-                    preset: turbo
-                """;
-        ConfigValidationException ex = assertThrows(ConfigValidationException.class,
-                () -> ConfigLoader.parse(
-                        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
-                "Unknown human_curve preset must throw ConfigValidationException");
-        assertTrue(ex.getMessage().contains("turbo"),
-                "Exception message must name the bad preset value; got: " + ex.getMessage());
-        assertTrue(ex.getMessage().contains("subtle") && ex.getMessage().contains("balanced")
-                        && ex.getMessage().contains("lively"),
-                "Exception message must list all valid preset names; got: " + ex.getMessage());
+    void unknownHumanCurvePresetWarnsAndFallsBackToDefaults() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      human_curve:
+                        preset: turbo
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            // Result must be the hard-coded defaults (preset was ignored)
+            assertEquals(AppConfig.defaults().movement().humanCurve(), config.movement().humanCurve(),
+                    "Unrecognized preset must fall back to hard-coded defaults");
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("turbo")),
+                    "WARN log must include the unrecognized preset name; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(
+                            m -> m.contains("subtle") && m.contains("balanced") && m.contains("lively")),
+                    "WARN log must list all valid preset names; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
     }
 
     @Test
@@ -1134,20 +1147,34 @@ class ConfigLoaderTest {
     }
 
     @Test
-    void randomSmallUnknownPresetThrowsValidationException() {
-        String yaml = """
-                movement:
-                  random_small:
-                    preset: ultra
-                """;
-        ConfigValidationException ex = assertThrows(ConfigValidationException.class,
-                () -> ConfigLoader.parse(
-                        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
-                "Unknown random_small preset must throw ConfigValidationException");
-        assertTrue(ex.getMessage().contains("ultra"),
-                "Exception message must name the bad preset value; got: " + ex.getMessage());
-        assertTrue(ex.getMessage().contains("subtle") || ex.getMessage().contains("balanced"),
-                "Exception message must list valid preset names; got: " + ex.getMessage());
+    void randomSmallUnknownPresetWarnsAndFallsBackToDefaults() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      random_small:
+                        preset: ultra
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            // Result must be the hard-coded defaults (preset was ignored)
+            assertEquals(AppConfig.defaults().movement().randomSmall(), config.movement().randomSmall(),
+                    "Unrecognized preset must fall back to hard-coded defaults");
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("ultra")),
+                    "WARN log must include the unrecognized preset name; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(
+                            m -> m.contains("subtle") && m.contains("balanced") && m.contains("lively")),
+                    "WARN log must list all valid preset names; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
     }
 
     @Test

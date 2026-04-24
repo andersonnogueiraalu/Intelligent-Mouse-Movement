@@ -154,13 +154,11 @@ public final class ConfigLoader {
                 base = preset.config();
                 log.debug("human_curve preset '{}' applied as base configuration.", presetName);
             } else {
-                throw new ConfigValidationException(
-                        "Unknown human_curve preset '" + presetName
-                        + "'. Valid values: "
-                        + java.util.Arrays.stream(MovementConfig.HumanCurvePreset.values())
+                log.warn("Unknown human_curve preset '{}' — falling back to defaults. Valid values: {}.",
+                        presetName,
+                        java.util.Arrays.stream(MovementConfig.HumanCurvePreset.values())
                                 .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
-                                .collect(java.util.stream.Collectors.joining(", "))
-                        + ".");
+                                .collect(java.util.stream.Collectors.joining(", ")));
             }
         }
 
@@ -256,13 +254,11 @@ public final class ConfigLoader {
                 log.info("random_small preset '{}' active.",
                         preset.name().toLowerCase(java.util.Locale.ROOT));
             } else {
-                throw new ConfigValidationException(
-                        "movement.random_small.preset '" + presetName
-                        + "' is not a recognised preset. Valid values: "
-                        + java.util.Arrays.stream(MovementConfig.RandomSmallPreset.values())
+                log.warn("Unknown random_small preset '{}' — falling back to defaults. Valid values: {}.",
+                        presetName,
+                        java.util.Arrays.stream(MovementConfig.RandomSmallPreset.values())
                                 .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
-                                .collect(java.util.stream.Collectors.joining(", "))
-                        + ".");
+                                .collect(java.util.stream.Collectors.joining(", ")));
             }
         }
 
