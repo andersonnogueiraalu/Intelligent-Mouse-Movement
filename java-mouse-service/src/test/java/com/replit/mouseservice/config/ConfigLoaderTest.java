@@ -1,9 +1,15 @@
 package com.replit.mouseservice.config;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -367,6 +373,64 @@ class ConfigLoaderTest {
         assertEquals(500L, config.detection().simulatedMovementGraceMs());
     }
 
+    /**
+     * A single WARN must be emitted for each detection field that carries an
+     * invalid value, and each message must mention the field name so operators
+     * can identify the exact YAML key to fix.
+     */
+    @Test
+    void invalidDetectionValuesProduceWarnLogsNamingTheField() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    detection:
+                      inactivity_threshold: -1
+                      check_interval: 0
+                      simulated_movement_grace_ms: -500
+                    """;
+            ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(
+                    warnMessages.stream().anyMatch(m -> m.contains("inactivity_threshold")),
+                    "Expected WARN mentioning 'inactivity_threshold'; got: " + warnMessages);
+            assertTrue(
+                    warnMessages.stream().anyMatch(m -> m.contains("check_interval")),
+                    "Expected WARN mentioning 'check_interval'; got: " + warnMessages);
+            assertTrue(
+                    warnMessages.stream().anyMatch(m -> m.contains("simulated_movement_grace_ms")),
+                    "Expected WARN mentioning 'simulated_movement_grace_ms'; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void validDetectionFieldsProduceNoWarnLogs() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    detection:
+                      inactivity_threshold: 15000
+                      check_interval: 3000
+                      simulated_movement_grace_ms: 500
+                    """;
+            ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            long warnCount = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .count();
+            assertEquals(0, warnCount,
+                    "No WARN should be emitted for valid detection values");
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
     @Test
     void missingSectionsKeepDefaults() {
         String yaml = "movement:\n  strategy: \"random-small\"\n";
@@ -380,5 +444,22 @@ class ConfigLoaderTest {
         assertEquals(BehaviorConfig.defaults(), config.behavior());
         // Interval window also defaults when not provided.
         assertEquals(MovementConfig.IntervalConfig.defaults(), config.movement().interval());
+    }
+
+    // ---- helpers ----
+
+    private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {
+        Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        return appender;
+    }
+
+    private static void detachLogAppender(Class<?> loggerClass,
+                                          ListAppender<ILoggingEvent> appender) {
+        Logger logger = (Logger) LoggerFactory.getLogger(loggerClass);
+        logger.detachAppender(appender);
+        appender.stop();
     }
 }
