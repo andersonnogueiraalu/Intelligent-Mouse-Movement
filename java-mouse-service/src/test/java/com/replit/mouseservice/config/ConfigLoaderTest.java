@@ -1229,6 +1229,89 @@ class ConfigLoaderTest {
         }
     }
 
+    // ---- mix weight validation tests ----
+
+    @Test
+    void mixEntryWithZeroWeightIsIgnoredWithWarnLog() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - { name: "micro-jitter", weight: 0 }
+                        - { name: "random-small", weight: 1 }
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Entry with weight 0 must be excluded from the mix list");
+            assertEquals("random-small", config.movement().mix().get(0).name());
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+            assertTrue(
+                    warnMessages.stream().anyMatch(m ->
+                            m.contains("micro-jitter") && m.contains("0")),
+                    "WARN must name the offending entry and its weight; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void mixEntryWithNegativeWeightIsIgnoredWithWarnLog() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - { name: "human-curve", weight: -5 }
+                        - { name: "random-small", weight: 2 }
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Entry with negative weight must be excluded from the mix list");
+            assertEquals("random-small", config.movement().mix().get(0).name());
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+            assertTrue(
+                    warnMessages.stream().anyMatch(m ->
+                            m.contains("human-curve") && m.contains("-5")),
+                    "WARN must name the offending entry and its weight; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void mixEntryWithPositiveWeightPassesThroughUnchanged() {
+        String yaml = """
+                movement:
+                  strategy: "mixed"
+                  mix:
+                    - { name: "micro-jitter", weight: 3 }
+                    - { name: "human-curve",  weight: 1 }
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(2, config.movement().mix().size());
+        assertEquals("micro-jitter", config.movement().mix().get(0).name());
+        assertEquals(3.0, config.movement().mix().get(0).weight());
+        assertEquals("human-curve", config.movement().mix().get(1).name());
+        assertEquals(1.0, config.movement().mix().get(1).weight());
+    }
+
     // ---- helpers ----
 
     private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {

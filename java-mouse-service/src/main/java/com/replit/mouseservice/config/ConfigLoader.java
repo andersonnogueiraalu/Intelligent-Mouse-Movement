@@ -328,6 +328,11 @@ public final class ConfigLoader {
                 continue;
             }
             double weight = asDouble(entry.get("weight"), 1.0);
+            if (weight <= 0) {
+                log.warn("Ignoring 'mix' entry '{}' with non-positive weight ({}); "
+                        + "weight must be > 0.", name.trim(), weight);
+                continue;
+            }
             out.add(new MovementConfig.WeightedStrategy(name.trim(), weight));
         }
         return out;
