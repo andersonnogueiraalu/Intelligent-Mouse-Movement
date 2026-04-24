@@ -248,6 +248,8 @@
                             <!--
                                 Step 3: MSI from the app-image directory.
                                 appImage preserves any signature on the EXE.
+                                resourceDir supplies overrides.wxi so the MSI
+                                removes the HKCU autostart entry on uninstall.
                             -->
                             <execution>
                                 <id>build-msi</id>
@@ -274,6 +276,15 @@
                                     <winShortcutPrompt>true</winShortcutPrompt>
                                     <!-- Stable upgrade GUID — prevents duplicate installs. -->
                                     <winUpgradeUuid>4f3c0f8a-3b8b-4d67-9b6e-9a3f1b7c1c10</winUpgradeUuid>
+                                    <!--
+                                        jpackage 17+ copies every file from this
+                                        directory into its WiX working directory
+                                        before invoking candle.exe / light.exe.
+                                        overrides.wxi in this directory is included
+                                        verbatim by the generated main.wxs, adding
+                                        the autostart registry cleanup action.
+                                    -->
+                                    <resourceDir>${project.basedir}/src/main/resources/windows-installer</resourceDir>
                                 </configuration>
                             </execution>
 

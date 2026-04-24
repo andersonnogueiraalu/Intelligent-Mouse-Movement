@@ -24,6 +24,21 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        // Maintenance flag invoked by the MSI uninstaller (and usable manually):
+        // removes the Start-with-Windows HKCU registry entry, then exits.
+        // This is a no-op on non-Windows hosts.
+        if (args.length > 0 && "--clean-autostart".equals(args[0])) {
+            AutostartManager autostart = new AutostartManager();
+            if (autostart.isSupported()) {
+                boolean removed = autostart.disable();
+                log.info("--clean-autostart: autostart entry {}.",
+                        removed ? "removed" : "was not present or could not be removed");
+            } else {
+                log.info("--clean-autostart: not running on Windows, nothing to do.");
+            }
+            return;
+        }
+
         AppConfig config;
         try {
             config = ConfigLoader.load();

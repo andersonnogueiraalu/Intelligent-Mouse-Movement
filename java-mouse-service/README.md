@@ -306,6 +306,47 @@ The installer:
 - Installs per-user (no admin / UAC prompt).
 - Cleanly uninstalls via *Settings → Apps → Installed apps*, removing
   the install directory, the tray icon, and the Start-menu entry.
+- Removes the *Start with Windows* registry entry on uninstall, leaving
+  no trace in `HKCU\…\Run` even if the user had autostart enabled.
+
+### Autostart cleanup on uninstall
+
+If a user enables *Start with Windows* from the tray menu the app
+writes a value to:
+
+```
+HKCU\Software\Microsoft\Windows\CurrentVersion\Run\IntelligentMouseService
+```
+
+Without special handling this entry would survive an MSI uninstall,
+showing up as a broken entry in tools like Sysinternals Autoruns.
+
+The MSI includes a WiX custom action that removes this value during
+uninstall. The action is implemented via a VBScript snippet embedded
+in `src/main/resources/windows-installer/overrides.wxi`. jpackage 17+
+picks up this file from `--resource-dir` and includes it inside the
+generated `main.wxs`, so it becomes part of the sealed MSI with no
+extra tooling required.
+
+Key properties of the action:
+
+| Property | Value | Reason |
+|---|---|---|
+| `Execute` | `immediate` | Runs in the user's logon session, so `HKCU` resolves to the correct hive |
+| `Return` | `ignore` | A missing key does not abort the uninstall |
+| Sequence | `Before="InstallInitialize"` with `REMOVE="ALL"` | Runs only during full uninstall, before any files are removed |
+
+#### Manual cleanup
+
+If you need to remove the entry outside of the MSI (e.g. after a
+manual file-copy install), you can run the launcher directly:
+
+```powershell
+IntelligentMouseService.exe --clean-autostart
+```
+
+This flag calls the same `AutostartManager.disable()` logic and then
+exits immediately without starting the service or the tray icon.
 
 ### Code signing (removing SmartScreen warnings)
 

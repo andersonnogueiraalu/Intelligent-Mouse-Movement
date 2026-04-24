@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Custom WiX include supplied to jpackage via --resource-dir.
+
+    jpackage 17+ includes this file verbatim inside <Product> when
+    assembling the MSI.  It adds a custom action that removes the
+    "Start with Windows" HKCU registry entry on uninstall so that
+    the app leaves no trace after the user removes it.
+
+    Mechanism
+    ---------
+    CustomAction "RemoveAutostartKey" runs a one-liner VBScript that
+    calls WScript.Shell.RegDelete.  The RegDelete method is silent when
+    the value does not exist (e.g. the user never enabled autostart),
+    so Return="ignore" ensures the uninstall never fails because of this.
+
+    The action is sequenced Before="InstallInitialize" in
+    InstallExecuteSequence so it runs in the immediate phase, in the
+    user's logon session, where HKCU resolves to the correct hive.
+    The condition REMOVE="ALL" restricts it to full uninstall only;
+    upgrades that replace the product are unaffected.
+-->
+<Include>
+
+    <CustomAction Id="RemoveAutostartKey"
+                  Script="vbscript"
+                  Execute="immediate"
+                  Return="ignore"><![CDATA[
+        On Error Resume Next
+        Dim oShell
+        Set oShell = CreateObject("WScript.Shell")
+        oShell.RegDelete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run\IntelligentMouseService"
+        Set oShell = Nothing
+    ]]></CustomAction>
+
+    <InstallExecuteSequence>
+        <Custom Action="RemoveAutostartKey"
+                Before="InstallInitialize">REMOVE="ALL"</Custom>
+    </InstallExecuteSequence>
+
+</Include>
