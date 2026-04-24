@@ -169,7 +169,7 @@ public final class MovementScheduler {
             // Movement executed — use the full randomised movement interval.
             rescheduleMs = nextDelayMs();
         } catch (Throwable t) {
-            log.error("Strategy execution failed — service continues.", t);
+            log.error("Strategy execution failed via {} — service continues.", strategyLabel(), t);
             // Keep the movement interval on failure too; don't hammer a broken strategy.
             rescheduleMs = nextDelayMs();
         } finally {
