@@ -187,6 +187,8 @@ public final class ConfigLoader {
                 asBool(map.get("auto_start"), defaults.autoStart()),
                 asBool(map.get("notify_on_state_change"), defaults.notifyOnStateChange()),
                 asBool(map.get("start_with_windows"), defaults.startWithWindows()),
+                Math.max(0L, asLong(map.get("notification_throttle_ms"),
+                        defaults.notificationThrottleMs())),
                 parseNotifications(asMap(map.get("notifications")), defaults.notifications()),
                 parseTrayLabels(asMap(map.get("tray_labels")), defaults.trayLabels())
         );

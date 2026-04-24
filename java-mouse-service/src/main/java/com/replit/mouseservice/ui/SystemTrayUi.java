@@ -36,6 +36,10 @@ import javax.swing.Timer;
  *
  * <p>All visible strings are driven by {@link BehaviorConfig.TrayLabels} so
  * users in non-English locales can translate the entire UI from {@code config.yaml}.
+ *
+ * <p>Active &lt;-&gt; Paused tray balloons are coalesced through a
+ * {@link NotificationThrottle} so rapid input-driven flips don't spam the
+ * user; the tooltip still updates in real time on every transition.
  */
 public final class SystemTrayUi {
 
@@ -55,6 +59,7 @@ public final class SystemTrayUi {
     private final boolean notifyOnStateChange;
     private final BehaviorConfig.NotificationMessages notificationMessages;
     private final BehaviorConfig.TrayLabels labels;
+    private final NotificationThrottle notificationThrottle;
     private final ServiceStateManager.StateChangeListener stateListener;
 
     private SystemTrayUi(MouseMovementService service,
@@ -67,7 +72,8 @@ public final class SystemTrayUi {
                          AutostartManager autostartManager,
                          boolean notifyOnStateChange,
                          BehaviorConfig.NotificationMessages notificationMessages,
-                         BehaviorConfig.TrayLabels labels) {
+                         BehaviorConfig.TrayLabels labels,
+                         NotificationThrottle notificationThrottle) {
         this.service = service;
         this.logFile = logFile;
         this.quitAction = quitAction;
@@ -79,6 +85,7 @@ public final class SystemTrayUi {
         this.notifyOnStateChange = notifyOnStateChange;
         this.notificationMessages = notificationMessages;
         this.labels = labels;
+        this.notificationThrottle = notificationThrottle;
 
         this.refreshTimer = new Timer(TOOLTIP_REFRESH_MS, e -> refresh());
         this.refreshTimer.setRepeats(true);
@@ -90,21 +97,23 @@ public final class SystemTrayUi {
     // ---- public install overloads ----------------------------------------
 
     /**
-     * Try to install a tray icon with notification enabled and all default
-     * labels. Returns empty when no tray is available (headless JVM, etc.).
+     * Try to install a tray icon with notification enabled, all default
+     * labels, and the default notification throttle. Returns empty when no
+     * tray is available (headless JVM, etc.).
      */
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction) {
         return install(service, logFile, quitAction, true,
                 BehaviorConfig.NotificationMessages.defaults(),
+                BehaviorConfig.DEFAULT_NOTIFICATION_THROTTLE_MS,
                 BehaviorConfig.TrayLabels.defaults());
     }
 
     /**
      * Try to install a tray icon, controlling whether transition notifications
-     * are shown and what text those notifications display.
-     * Uses default tray labels (English).
+     * are shown and what text those notifications display. Uses default tray
+     * labels (English) and the default notification throttle.
      */
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
@@ -112,18 +121,22 @@ public final class SystemTrayUi {
                                                  boolean notifyOnStateChange,
                                                  BehaviorConfig.NotificationMessages messages) {
         return install(service, logFile, quitAction, notifyOnStateChange, messages,
+                BehaviorConfig.DEFAULT_NOTIFICATION_THROTTLE_MS,
                 BehaviorConfig.TrayLabels.defaults());
     }
 
     /**
-     * Full install: notification toggle, notification text, and fully
-     * configurable tray labels.
+     * Full install: notification toggle, notification text, the minimum gap
+     * (ms) between consecutive Active &lt;-&gt; Paused tray balloons (a
+     * throttle of {@code 0} disables coalescing), and fully configurable
+     * tray labels.
      */
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction,
                                                  boolean notifyOnStateChange,
                                                  BehaviorConfig.NotificationMessages messages,
+                                                 long notificationThrottleMs,
                                                  BehaviorConfig.TrayLabels trayLabels) {
         if (GraphicsEnvironmentChecker.isHeadless()) {
             log.info("Headless JVM detected — skipping system tray UI.");
@@ -164,7 +177,8 @@ public final class SystemTrayUi {
 
         SystemTrayUi ui = new SystemTrayUi(
                 service, logFile, quitAction, tray, trayIcon,
-                pauseResume, startWithWindows, autostart, notifyOnStateChange, msgs, lbls);
+                pauseResume, startWithWindows, autostart, notifyOnStateChange,
+                msgs, lbls, new NotificationThrottle(notificationThrottleMs));
 
         pauseResume.addActionListener(e -> ui.togglePauseResume());
         openLog.addActionListener(e -> ui.openLogFile());
@@ -202,6 +216,14 @@ public final class SystemTrayUi {
             return;
         }
         if (!isActivePausedFlip(previous, next)) {
+            return;
+        }
+        // Coalesce rapid flips so the user doesn't get a stream of toasts when
+        // they keep tapping input. The tooltip is still updated above on every
+        // transition via refresh().
+        if (!notificationThrottle.tryNotify()) {
+            log.debug("Suppressing {} -> {} tray notification (within {}ms throttle window).",
+                    previous, next, notificationThrottle.throttleMs());
             return;
         }
         switch (next) {

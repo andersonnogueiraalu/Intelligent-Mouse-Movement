@@ -62,6 +62,7 @@ public final class Main {
                     },
                     config.behavior().notifyOnStateChange(),
                     config.behavior().notifications(),
+                    config.behavior().notificationThrottleMs(),
                     config.behavior().trayLabels()
             );
             // Block until the tray "Quit" or an OS shutdown signal fires.

@@ -6,12 +6,22 @@ public record BehaviorConfig(
         boolean autoStart,
         boolean notifyOnStateChange,
         boolean startWithWindows,
+        long notificationThrottleMs,
         NotificationMessages notifications,
         TrayLabels trayLabels
 ) {
+    /**
+     * Default minimum gap between consecutive Active &lt;-&gt; Paused tray
+     * notifications. Chosen to keep a user who taps the keyboard every few
+     * seconds from getting a stream of toasts while still surfacing the next
+     * genuine transition reasonably quickly.
+     */
+    public static final long DEFAULT_NOTIFICATION_THROTTLE_MS = 30_000L;
+
     public static BehaviorConfig defaults() {
         return new BehaviorConfig(
                 true, true, true, false,
+                DEFAULT_NOTIFICATION_THROTTLE_MS,
                 NotificationMessages.defaults(),
                 TrayLabels.defaults());
     }

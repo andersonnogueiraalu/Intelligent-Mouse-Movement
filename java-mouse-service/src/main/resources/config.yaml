@@ -78,6 +78,12 @@ behavior:
   auto_start: true
   # Show a tray balloon/toast whenever the service flips between Active and Paused.
   notify_on_state_change: true
+  # Minimum gap (ms) between consecutive Active <-> Paused tray notifications.
+  # Once a notification fires, any further flips inside this window are
+  # coalesced — only the next flip after the window elapses can pop another
+  # toast. The tray tooltip still updates on every transition. Set to 0 to
+  # show every flip (noisy when real input detection is enabled).
+  notification_throttle_ms: 30000
   # Customize the text shown in the auto-pause / auto-resume tray notification.
   # Useful for non-English locales or branded copy. Any key you omit falls back
   # to the built-in English default shown below.

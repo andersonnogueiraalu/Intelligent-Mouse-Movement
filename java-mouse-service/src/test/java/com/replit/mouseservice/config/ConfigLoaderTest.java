@@ -104,6 +104,34 @@ class ConfigLoaderTest {
     }
 
     @Test
+    void parsesNotificationThrottleMs() {
+        String yaml = "behavior:\n  notification_throttle_ms: 5000\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(5_000L, config.behavior().notificationThrottleMs());
+    }
+
+    @Test
+    void notificationThrottleMsDefaultsWhenAbsent() {
+        String yaml = "behavior:\n  notify_on_state_change: true\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(BehaviorConfig.DEFAULT_NOTIFICATION_THROTTLE_MS,
+                config.behavior().notificationThrottleMs());
+    }
+
+    @Test
+    void negativeNotificationThrottleClampedToZero() {
+        String yaml = "behavior:\n  notification_throttle_ms: -10\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.behavior().notificationThrottleMs());
+    }
+
+    @Test
     void parsesNotificationMessages() {
         String yaml = """
                 behavior:
