@@ -235,7 +235,9 @@ Resolution order (highest → lowest): explicit sub-key → preset value → har
 
 **Validation behaviour:** Negative `radius`, `hop_pause_ms`, or `hold_ms` values are clamped to
 `0` with a WARN log. A `hop_count < 1` is clamped to `1` with a WARN log. A `min > max`
-pair (for `radius` or `hop_pause_ms`) is a hard error that prevents startup.
+pair (for `radius` or `hop_pause_ms`) is a hard error that prevents startup. An unrecognised
+`preset` name is also a hard error — the service exits with code 2 and logs the bad value
+plus the list of valid names.
 
 **Example — bigger, more deliberate nudge:**
 

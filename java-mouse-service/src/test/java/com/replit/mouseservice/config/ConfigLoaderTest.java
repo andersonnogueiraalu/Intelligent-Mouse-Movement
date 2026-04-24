@@ -1142,32 +1142,20 @@ class ConfigLoaderTest {
     }
 
     @Test
-    void randomSmallUnknownPresetIsIgnoredAndWarned() {
-        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
-        try {
-            String yaml = """
-                    movement:
-                      random_small:
-                        preset: ultra
-                    """;
-            AppConfig config = ConfigLoader.parse(
-                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
-
-            List<String> warnMessages = appender.list.stream()
-                    .filter(e -> e.getLevel() == Level.WARN)
-                    .map(ILoggingEvent::getFormattedMessage)
-                    .toList();
-
-            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("ultra")),
-                    "Expected WARN mentioning the unknown preset name; got: " + warnMessages);
-
-            MovementConfig.RandomSmallConfig defaults =
-                    MovementConfig.RandomSmallConfig.defaults();
-            assertEquals(defaults.radiusMinPx(), config.movement().randomSmall().radiusMinPx(),
-                    "Unknown preset should fall back to hard-coded defaults");
-        } finally {
-            detachLogAppender(ConfigLoader.class, appender);
-        }
+    void randomSmallUnknownPresetThrowsValidationException() {
+        String yaml = """
+                movement:
+                  random_small:
+                    preset: ultra
+                """;
+        ConfigValidationException ex = assertThrows(ConfigValidationException.class,
+                () -> ConfigLoader.parse(
+                        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "Unknown random_small preset must throw ConfigValidationException");
+        assertTrue(ex.getMessage().contains("ultra"),
+                "Exception message must name the bad preset value; got: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("subtle") || ex.getMessage().contains("balanced"),
+                "Exception message must list valid preset names; got: " + ex.getMessage());
     }
 
     @Test

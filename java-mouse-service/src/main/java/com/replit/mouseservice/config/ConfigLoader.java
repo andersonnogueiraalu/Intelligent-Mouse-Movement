@@ -251,8 +251,9 @@ public final class ConfigLoader {
                 log.info("random_small preset '{}' active.",
                         preset.name().toLowerCase(java.util.Locale.ROOT));
             } else {
-                log.warn("Unknown random_small preset '{}'; ignoring and using defaults. "
-                        + "Valid values: subtle, balanced, lively.", presetName);
+                throw new ConfigValidationException(
+                        "movement.random_small.preset '" + presetName
+                        + "' is not a recognised preset. Valid values: subtle, balanced, lively.");
             }
         }
 
