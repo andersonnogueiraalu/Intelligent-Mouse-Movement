@@ -2,6 +2,7 @@ package com.replit.mouseservice;
 
 import com.replit.mouseservice.config.AppConfig;
 import com.replit.mouseservice.config.ConfigLoader;
+import com.replit.mouseservice.config.ConfigValidationException;
 import com.replit.mouseservice.config.LoggingConfigurer;
 import com.replit.mouseservice.ui.AutostartManager;
 import com.replit.mouseservice.ui.SystemTrayUi;
@@ -42,6 +43,10 @@ public final class Main {
         AppConfig config;
         try {
             config = ConfigLoader.load();
+        } catch (ConfigValidationException e) {
+            log.error("Configuration is invalid — cannot start: {}", e.getMessage());
+            System.exit(2);
+            return;
         } catch (Exception e) {
             log.error("Failed to load configuration. Exiting.", e);
             System.exit(2);

@@ -70,6 +70,24 @@ If no override and no working-directory `config.yaml` is present, the
 copy bundled inside the JAR is used. If even that is missing, hard-coded
 defaults apply.
 
+### Exit codes
+
+| Code | Meaning |
+| ---- | ------- |
+| `0`  | Clean shutdown (tray Quit or `Ctrl+C`). |
+| `1`  | Fatal runtime error after startup (e.g. unhandled exception in the movement loop). |
+| `2`  | Configuration error — see the ERROR log line for details, then edit `config.yaml`. |
+
+When the config file contains an invalid value range (e.g. `interval.min > interval.max`
+or `radius.min > radius.max`) the service logs a single ERROR line and exits with code 2
+**without** printing a Java stack trace:
+
+```
+ERROR … Configuration is invalid — cannot start: movement.interval.min (90000) must be <= interval.max (40000)
+```
+
+Fix the offending key in `config.yaml` and restart.
+
 ---
 
 ## Configuration reference
