@@ -378,29 +378,21 @@ class ConfigLoaderTest {
     }
 
     @Test
-    void unknownPresetFallsBackToDefaultsWithWarnLog() {
-        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
-        try {
-            String yaml = """
-                    movement:
-                      human_curve:
-                        preset: turbo
-                    """;
-            MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
-                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
-                    .movement().humanCurve();
-
-            assertEquals(MovementConfig.HumanCurveConfig.defaults(), hc,
-                    "Unknown preset should fall back to hard-coded defaults");
-
-            boolean warnLogged = appender.list.stream()
-                    .filter(e -> e.getLevel() == Level.WARN)
-                    .map(ILoggingEvent::getFormattedMessage)
-                    .anyMatch(m -> m.contains("turbo"));
-            assertTrue(warnLogged, "WARN should mention the unknown preset name");
-        } finally {
-            detachLogAppender(ConfigLoader.class, appender);
-        }
+    void unknownPresetThrowsValidationException() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    preset: turbo
+                """;
+        ConfigValidationException ex = assertThrows(ConfigValidationException.class,
+                () -> ConfigLoader.parse(
+                        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "Unknown human_curve preset must throw ConfigValidationException");
+        assertTrue(ex.getMessage().contains("turbo"),
+                "Exception message must name the bad preset value; got: " + ex.getMessage());
+        assertTrue(ex.getMessage().contains("subtle") && ex.getMessage().contains("balanced")
+                        && ex.getMessage().contains("lively"),
+                "Exception message must list all valid preset names; got: " + ex.getMessage());
     }
 
     @Test

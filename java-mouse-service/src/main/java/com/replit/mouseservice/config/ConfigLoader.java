@@ -154,8 +154,9 @@ public final class ConfigLoader {
                 base = preset.config();
                 log.debug("human_curve preset '{}' applied as base configuration.", presetName);
             } else {
-                log.warn("Unknown human_curve preset '{}'; ignoring and using defaults. "
-                        + "Valid values: subtle, balanced, lively.", presetName);
+                throw new ConfigValidationException(
+                        "Unknown human_curve preset '" + presetName
+                        + "'. Valid values: subtle, balanced, lively.");
             }
         }
 
