@@ -1185,6 +1185,50 @@ class ConfigLoaderTest {
         }
     }
 
+    @Test
+    void randomSmallKnownPresetLogsAtInfoLevel() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      random_small:
+                        preset: lively
+                    """;
+            ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            List<String> infoMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.INFO)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(infoMessages.stream().anyMatch(m -> m.contains("lively")),
+                    "Expected INFO log containing the preset name 'lively'; got: " + infoMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void randomSmallNoPresetProducesNoInfoPresetLog() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = "movement:\n  random_small:\n    radius: {min: 5, max: 10}\n";
+            ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            List<String> presetInfoMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.INFO)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .filter(m -> m.contains("preset"))
+                    .toList();
+
+            assertTrue(presetInfoMessages.isEmpty(),
+                    "No preset INFO log expected when preset key is absent; got: "
+                            + presetInfoMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
     // ---- helpers ----
 
     private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {
