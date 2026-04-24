@@ -197,6 +197,67 @@ class ConfigLoaderTest {
     }
 
     @Test
+    void parsesTrayLabelsFullBlock() {
+        String yaml = """
+                behavior:
+                  tray_labels:
+                    app_name: "Mausdienst"
+                    menu_pause: "Pause"
+                    menu_resume: "Fortsetzen"
+                    menu_stopped: "Gestoppt"
+                    menu_open_log: "Protokolldatei öffnen"
+                    menu_start_with_windows: "Mit Windows starten"
+                    menu_quit: "Beenden"
+                    state_active: "Aktiv"
+                    state_paused: "Pausiert"
+                    state_stopped: "Gestoppt"
+                    autostart_enable_failure: "Aktivierung fehlgeschlagen."
+                    autostart_disable_failure: "Deaktivierung fehlgeschlagen."
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        BehaviorConfig.TrayLabels lbls = config.behavior().trayLabels();
+        assertEquals("Mausdienst", lbls.appName());
+        assertEquals("Fortsetzen", lbls.menuResume());
+        assertEquals("Protokolldatei öffnen", lbls.menuOpenLog());
+        assertEquals("Aktiv", lbls.stateActive());
+        assertEquals("Aktivierung fehlgeschlagen.", lbls.autostartEnableFailure());
+        assertEquals("Deaktivierung fehlgeschlagen.", lbls.autostartDisableFailure());
+    }
+
+    @Test
+    void partialTrayLabelsOverrideKeepsDefaultsForOtherKeys() {
+        String yaml = """
+                behavior:
+                  tray_labels:
+                    app_name: "Custom App"
+                    menu_quit: "Exit"
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        BehaviorConfig.TrayLabels lbls = config.behavior().trayLabels();
+        assertEquals("Custom App", lbls.appName());
+        assertEquals("Exit", lbls.menuQuit());
+        // Unlisted keys fall back to the built-in English defaults.
+        assertEquals(BehaviorConfig.TrayLabels.DEFAULT_MENU_PAUSE,       lbls.menuPause());
+        assertEquals(BehaviorConfig.TrayLabels.DEFAULT_MENU_OPEN_LOG,    lbls.menuOpenLog());
+        assertEquals(BehaviorConfig.TrayLabels.DEFAULT_STATE_ACTIVE,     lbls.stateActive());
+        assertEquals(BehaviorConfig.TrayLabels.DEFAULT_AUTOSTART_ENABLE_FAIL,
+                lbls.autostartEnableFailure());
+    }
+
+    @Test
+    void trayLabelsOmittedFallsBackToDefaults() {
+        String yaml = "behavior:\n  notify_on_state_change: true\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(BehaviorConfig.TrayLabels.defaults(), config.behavior().trayLabels());
+    }
+
+    @Test
     void missingSectionsKeepDefaults() {
         String yaml = "movement:\n  strategy: \"random-small\"\n";
         AppConfig config = ConfigLoader.parse(

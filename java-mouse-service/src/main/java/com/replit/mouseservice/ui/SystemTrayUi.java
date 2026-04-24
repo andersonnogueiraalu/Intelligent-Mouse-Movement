@@ -33,12 +33,14 @@ import javax.swing.Timer;
  * tooltip that reflects the live {@link ServiceState}. Falls back to a no-op
  * when the host JVM has no graphical environment or no tray support — the
  * service still runs headlessly in that case.
+ *
+ * <p>All visible strings are driven by {@link BehaviorConfig.TrayLabels} so
+ * users in non-English locales can translate the entire UI from {@code config.yaml}.
  */
 public final class SystemTrayUi {
 
     private static final Logger log = LoggerFactory.getLogger(SystemTrayUi.class);
 
-    private static final String APP_NAME = "Intelligent Mouse Service";
     private static final int TOOLTIP_REFRESH_MS = 1_000;
 
     private final MouseMovementService service;
@@ -52,6 +54,7 @@ public final class SystemTrayUi {
     private final Timer refreshTimer;
     private final boolean notifyOnStateChange;
     private final BehaviorConfig.NotificationMessages notificationMessages;
+    private final BehaviorConfig.TrayLabels labels;
     private final ServiceStateManager.StateChangeListener stateListener;
 
     private SystemTrayUi(MouseMovementService service,
@@ -63,7 +66,8 @@ public final class SystemTrayUi {
                          CheckboxMenuItem autostartItem,
                          AutostartManager autostartManager,
                          boolean notifyOnStateChange,
-                         BehaviorConfig.NotificationMessages notificationMessages) {
+                         BehaviorConfig.NotificationMessages notificationMessages,
+                         BehaviorConfig.TrayLabels labels) {
         this.service = service;
         this.logFile = logFile;
         this.quitAction = quitAction;
@@ -74,6 +78,7 @@ public final class SystemTrayUi {
         this.autostartManager = autostartManager;
         this.notifyOnStateChange = notifyOnStateChange;
         this.notificationMessages = notificationMessages;
+        this.labels = labels;
 
         this.refreshTimer = new Timer(TOOLTIP_REFRESH_MS, e -> refresh());
         this.refreshTimer.setRepeats(true);
@@ -82,28 +87,44 @@ public final class SystemTrayUi {
                 SwingUtilities.invokeLater(() -> onStateChanged(previous, next));
     }
 
+    // ---- public install overloads ----------------------------------------
+
     /**
-     * Try to install a tray icon. Returns empty when no tray is available
-     * (headless JVM, unsupported platform, etc.) — callers should treat this
-     * as non-fatal.
+     * Try to install a tray icon with notification enabled and all default
+     * labels. Returns empty when no tray is available (headless JVM, etc.).
      */
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction) {
         return install(service, logFile, quitAction, true,
-                BehaviorConfig.NotificationMessages.defaults());
+                BehaviorConfig.NotificationMessages.defaults(),
+                BehaviorConfig.TrayLabels.defaults());
     }
 
     /**
      * Try to install a tray icon, controlling whether transition notifications
-     * (Active &lt;-&gt; Paused balloons/toasts) are shown and what text those
-     * notifications display.
+     * are shown and what text those notifications display.
+     * Uses default tray labels (English).
      */
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction,
                                                  boolean notifyOnStateChange,
                                                  BehaviorConfig.NotificationMessages messages) {
+        return install(service, logFile, quitAction, notifyOnStateChange, messages,
+                BehaviorConfig.TrayLabels.defaults());
+    }
+
+    /**
+     * Full install: notification toggle, notification text, and fully
+     * configurable tray labels.
+     */
+    public static Optional<SystemTrayUi> install(MouseMovementService service,
+                                                 File logFile,
+                                                 Runnable quitAction,
+                                                 boolean notifyOnStateChange,
+                                                 BehaviorConfig.NotificationMessages messages,
+                                                 BehaviorConfig.TrayLabels trayLabels) {
         if (GraphicsEnvironmentChecker.isHeadless()) {
             log.info("Headless JVM detected — skipping system tray UI.");
             return Optional.empty();
@@ -113,18 +134,21 @@ public final class SystemTrayUi {
             return Optional.empty();
         }
 
+        BehaviorConfig.TrayLabels lbls = trayLabels != null
+                ? trayLabels : BehaviorConfig.TrayLabels.defaults();
+
         SystemTray tray = SystemTray.getSystemTray();
         Image icon = renderIcon((int) tray.getTrayIconSize().getWidth());
 
         AutostartManager autostart = new AutostartManager();
 
         PopupMenu menu = new PopupMenu();
-        MenuItem pauseResume = new MenuItem("Pause");
-        MenuItem openLog = new MenuItem("Open log file");
-        CheckboxMenuItem startWithWindows = new CheckboxMenuItem("Start with Windows");
+        MenuItem pauseResume = new MenuItem(lbls.menuPause());
+        MenuItem openLog = new MenuItem(lbls.menuOpenLog());
+        CheckboxMenuItem startWithWindows = new CheckboxMenuItem(lbls.menuStartWithWindows());
         startWithWindows.setEnabled(autostart.isSupported());
         startWithWindows.setState(autostart.isEnabled());
-        MenuItem quit = new MenuItem("Quit");
+        MenuItem quit = new MenuItem(lbls.menuQuit());
         menu.add(pauseResume);
         menu.add(openLog);
         menu.addSeparator();
@@ -132,13 +156,15 @@ public final class SystemTrayUi {
         menu.addSeparator();
         menu.add(quit);
 
-        TrayIcon trayIcon = new TrayIcon(icon, APP_NAME, menu);
+        TrayIcon trayIcon = new TrayIcon(icon, lbls.appName(), menu);
         trayIcon.setImageAutoSize(true);
+
+        BehaviorConfig.NotificationMessages msgs = messages != null
+                ? messages : BehaviorConfig.NotificationMessages.defaults();
 
         SystemTrayUi ui = new SystemTrayUi(
                 service, logFile, quitAction, tray, trayIcon,
-                pauseResume, startWithWindows, autostart, notifyOnStateChange,
-                messages == null ? BehaviorConfig.NotificationMessages.defaults() : messages);
+                pauseResume, startWithWindows, autostart, notifyOnStateChange, msgs, lbls);
 
         pauseResume.addActionListener(e -> ui.togglePauseResume());
         openLog.addActionListener(e -> ui.openLogFile());
@@ -168,15 +194,13 @@ public final class SystemTrayUi {
         log.debug("System tray icon removed.");
     }
 
-    // --- state-change notifications -------------------------------------
+    // --- state-change notifications ------------------------------------------
 
     void onStateChanged(ServiceState previous, ServiceState next) {
         refresh();
         if (!notifyOnStateChange) {
             return;
         }
-        // Only notify on Active <-> Paused flips. Startup/shutdown transitions
-        // (anything involving STOPPED) are intentionally silent.
         if (!isActivePausedFlip(previous, next)) {
             return;
         }
@@ -189,7 +213,7 @@ public final class SystemTrayUi {
                     notificationMessages.title(),
                     notificationMessages.activeBody(),
                     TrayIcon.MessageType.INFO);
-            default -> { /* unreachable given the guard above */ }
+            default -> { /* unreachable */ }
         }
     }
 
@@ -198,7 +222,7 @@ public final class SystemTrayUi {
                 || (previous == ServiceState.PAUSED && next == ServiceState.ACTIVE);
     }
 
-    // --- menu actions ----------------------------------------------------
+    // --- menu actions --------------------------------------------------------
 
     void togglePauseResume() {
         ServiceState state = service.currentState();
@@ -223,14 +247,12 @@ public final class SystemTrayUi {
         boolean ok = desired
                 ? autostartManager.enable(AutostartManager.detectLauncherCommand())
                 : autostartManager.disable();
-        // Reflect the actual state back into the UI (in case the reg call failed).
         autostartItem.setState(autostartManager.isEnabled());
         if (!ok) {
-            trayIcon.displayMessage(
-                    APP_NAME,
-                    "Could not " + (desired ? "enable" : "disable")
-                            + " Start with Windows. See log file for details.",
-                    TrayIcon.MessageType.WARNING);
+            String body = desired
+                    ? labels.autostartEnableFailure()
+                    : labels.autostartDisableFailure();
+            trayIcon.displayMessage(labels.appName(), body, TrayIcon.MessageType.WARNING);
         }
     }
 
@@ -264,27 +286,27 @@ public final class SystemTrayUi {
         }
     }
 
-    // --- tooltip / label refresh ----------------------------------------
+    // --- tooltip / label refresh --------------------------------------------
 
     void refresh() {
         ServiceState state = service.currentState();
-        trayIcon.setToolTip(APP_NAME + " — " + describe(state));
+        trayIcon.setToolTip(labels.appName() + " — " + describeState(state));
         switch (state) {
-            case ACTIVE -> pauseResumeItem.setLabel("Pause");
-            case PAUSED -> pauseResumeItem.setLabel("Resume");
-            case STOPPED -> pauseResumeItem.setLabel("Stopped");
+            case ACTIVE  -> pauseResumeItem.setLabel(labels.menuPause());
+            case PAUSED  -> pauseResumeItem.setLabel(labels.menuResume());
+            case STOPPED -> pauseResumeItem.setLabel(labels.menuStopped());
         }
     }
 
-    private static String describe(ServiceState state) {
+    String describeState(ServiceState state) {
         return switch (state) {
-            case ACTIVE -> "Active";
-            case PAUSED -> "Paused";
-            case STOPPED -> "Stopped";
+            case ACTIVE  -> labels.stateActive();
+            case PAUSED  -> labels.statePaused();
+            case STOPPED -> labels.stateStopped();
         };
     }
 
-    // --- icon rendering --------------------------------------------------
+    // --- icon rendering -----------------------------------------------------
 
     private static Image renderIcon(int size) {
         int s = Math.max(size, 16);

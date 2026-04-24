@@ -61,7 +61,8 @@ public final class Main {
                         shutdownLatch.countDown();
                     },
                     config.behavior().notifyOnStateChange(),
-                    config.behavior().notifications()
+                    config.behavior().notifications(),
+                    config.behavior().trayLabels()
             );
             // Block until the tray "Quit" or an OS shutdown signal fires.
             shutdownLatch.await();

@@ -91,3 +91,20 @@ behavior:
   # registry is the source of truth, so untick "Start with Windows" from
   # the tray menu to turn it off.
   start_with_windows: false
+  # Override every visible string in the system tray UI. Useful for
+  # non-English locales or corporate branding. Any key you omit falls back
+  # to the built-in English default shown below. State descriptions appear
+  # in the tooltip ("Intelligent Mouse Service — Active").
+  # tray_labels:
+  #   app_name: "Intelligent Mouse Service"
+  #   menu_pause: "Pause"
+  #   menu_resume: "Resume"
+  #   menu_stopped: "Stopped"
+  #   menu_open_log: "Open log file"
+  #   menu_start_with_windows: "Start with Windows"
+  #   menu_quit: "Quit"
+  #   state_active: "Active"
+  #   state_paused: "Paused"
+  #   state_stopped: "Stopped"
+  #   autostart_enable_failure: "Could not enable Start with Windows. See log file for details."
+  #   autostart_disable_failure: "Could not disable Start with Windows. See log file for details."

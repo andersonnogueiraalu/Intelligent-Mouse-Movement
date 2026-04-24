@@ -187,7 +187,8 @@ public final class ConfigLoader {
                 asBool(map.get("auto_start"), defaults.autoStart()),
                 asBool(map.get("notify_on_state_change"), defaults.notifyOnStateChange()),
                 asBool(map.get("start_with_windows"), defaults.startWithWindows()),
-                parseNotifications(asMap(map.get("notifications")), defaults.notifications())
+                parseNotifications(asMap(map.get("notifications")), defaults.notifications()),
+                parseTrayLabels(asMap(map.get("tray_labels")), defaults.trayLabels())
         );
     }
 
@@ -199,6 +200,26 @@ public final class ConfigLoader {
                 asString(map.get("title"), defaults.title()),
                 asString(map.get("paused_body"), defaults.pausedBody()),
                 asString(map.get("active_body"), defaults.activeBody())
+        );
+    }
+
+    private static BehaviorConfig.TrayLabels parseTrayLabels(
+            Map<String, Object> map,
+            BehaviorConfig.TrayLabels defaults) {
+        if (map == null) return defaults;
+        return new BehaviorConfig.TrayLabels(
+                asString(map.get("app_name"),                defaults.appName()),
+                asString(map.get("menu_pause"),              defaults.menuPause()),
+                asString(map.get("menu_resume"),             defaults.menuResume()),
+                asString(map.get("menu_stopped"),            defaults.menuStopped()),
+                asString(map.get("menu_open_log"),           defaults.menuOpenLog()),
+                asString(map.get("menu_start_with_windows"), defaults.menuStartWithWindows()),
+                asString(map.get("menu_quit"),               defaults.menuQuit()),
+                asString(map.get("state_active"),            defaults.stateActive()),
+                asString(map.get("state_paused"),            defaults.statePaused()),
+                asString(map.get("state_stopped"),           defaults.stateStopped()),
+                asString(map.get("autostart_enable_failure"),  defaults.autostartEnableFailure()),
+                asString(map.get("autostart_disable_failure"), defaults.autostartDisableFailure())
         );
     }
 
