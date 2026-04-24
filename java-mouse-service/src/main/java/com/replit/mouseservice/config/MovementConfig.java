@@ -82,4 +82,56 @@ public record MovementConfig(
             return new HumanCurveConfig(15, 25, 8L, 14L, 90L, 180L, 0.45);
         }
     }
+
+    /**
+     * Named presets for the {@code human-curve} strategy.  A preset sets all
+     * seven sub-keys at once; any sub-key specified explicitly in the YAML
+     * still overrides the preset value.
+     *
+     * <p>YAML usage:
+     * <pre>{@code
+     * movement:
+     *   human_curve:
+     *     preset: subtle        # subtle | balanced | lively
+     *     curvature: 0.35       # optional override — wins over the preset
+     * }</pre>
+     */
+    public enum HumanCurvePreset {
+
+        /** Smaller, slower, nearly straight — almost invisible. */
+        SUBTLE  (new HumanCurveConfig(8,  14, 12L, 20L, 120L, 240L, 0.2)),
+
+        /**
+         * Moderate arc and pace — equivalent to the hard-coded defaults.
+         * This is the default when no {@code preset} key is specified.
+         */
+        BALANCED(new HumanCurveConfig(15, 25,  8L, 14L,  90L, 180L, 0.45)),
+
+        /** Bigger, snappier, strongly curved — clearly human-looking. */
+        LIVELY  (new HumanCurveConfig(25, 45,  4L,  8L,  60L, 120L, 0.7));
+
+        private final HumanCurveConfig config;
+
+        HumanCurvePreset(HumanCurveConfig config) {
+            this.config = config;
+        }
+
+        /** The full {@link HumanCurveConfig} this preset expands to. */
+        public HumanCurveConfig config() {
+            return config;
+        }
+
+        /**
+         * Resolves a preset by case-insensitive name, or returns {@code null}
+         * if the name is not recognized.
+         */
+        public static HumanCurvePreset fromName(String name) {
+            return switch (name.toLowerCase(java.util.Locale.ROOT).strip()) {
+                case "subtle"   -> SUBTLE;
+                case "balanced" -> BALANCED;
+                case "lively"   -> LIVELY;
+                default         -> null;
+            };
+        }
+    }
 }

@@ -109,30 +109,56 @@ public final class ConfigLoader {
         );
     }
 
+    /**
+     * Parses {@code movement.human_curve}.
+     *
+     * <p>Resolution order for every field:
+     * <ol>
+     *   <li>Explicit sub-key in YAML (highest priority).</li>
+     *   <li>Values from the named {@code preset}, if one is given.</li>
+     *   <li>{@code defaults} passed in (hard-coded defaults, lowest priority).</li>
+     * </ol>
+     */
     private static MovementConfig.HumanCurveConfig parseHumanCurve(
             Map<String, Object> map,
             MovementConfig.HumanCurveConfig defaults) {
         if (map == null) return defaults;
 
+        // Resolve preset — its values become the per-field fallback so that
+        // any explicit sub-key still wins.
+        MovementConfig.HumanCurveConfig base = defaults;
+        String presetName = asString(map.get("preset"), null);
+        if (presetName != null) {
+            MovementConfig.HumanCurvePreset preset =
+                    MovementConfig.HumanCurvePreset.fromName(presetName);
+            if (preset != null) {
+                base = preset.config();
+                log.debug("human_curve preset '{}' applied as base configuration.", presetName);
+            } else {
+                log.warn("Unknown human_curve preset '{}'; ignoring and using defaults. "
+                        + "Valid values: subtle, balanced, lively.", presetName);
+            }
+        }
+
         Map<String, Object> radius = asMap(map.get("radius"));
-        int radiusMin = radius == null ? defaults.radiusMinPx()
-                : (int) asLong(radius.get("min"), defaults.radiusMinPx());
-        int radiusMax = radius == null ? defaults.radiusMaxPx()
-                : (int) asLong(radius.get("max"), defaults.radiusMaxPx());
+        int radiusMin = radius == null ? base.radiusMinPx()
+                : (int) asLong(radius.get("min"), base.radiusMinPx());
+        int radiusMax = radius == null ? base.radiusMaxPx()
+                : (int) asLong(radius.get("max"), base.radiusMaxPx());
 
         Map<String, Object> stepPause = asMap(map.get("step_pause_ms"));
-        long stepMin = stepPause == null ? defaults.stepPauseMinMs()
-                : asLong(stepPause.get("min"), defaults.stepPauseMinMs());
-        long stepMax = stepPause == null ? defaults.stepPauseMaxMs()
-                : asLong(stepPause.get("max"), defaults.stepPauseMaxMs());
+        long stepMin = stepPause == null ? base.stepPauseMinMs()
+                : asLong(stepPause.get("min"), base.stepPauseMinMs());
+        long stepMax = stepPause == null ? base.stepPauseMaxMs()
+                : asLong(stepPause.get("max"), base.stepPauseMaxMs());
 
         Map<String, Object> dwell = asMap(map.get("dwell_ms"));
-        long dwellMin = dwell == null ? defaults.dwellMinMs()
-                : asLong(dwell.get("min"), defaults.dwellMinMs());
-        long dwellMax = dwell == null ? defaults.dwellMaxMs()
-                : asLong(dwell.get("max"), defaults.dwellMaxMs());
+        long dwellMin = dwell == null ? base.dwellMinMs()
+                : asLong(dwell.get("min"), base.dwellMinMs());
+        long dwellMax = dwell == null ? base.dwellMaxMs()
+                : asLong(dwell.get("max"), base.dwellMaxMs());
 
-        double curvature = asDouble(map.get("curvature"), defaults.curvature());
+        double curvature = asDouble(map.get("curvature"), base.curvature());
 
         return new MovementConfig.HumanCurveConfig(
                 radiusMin, radiusMax, stepMin, stepMax, dwellMin, dwellMax, curvature);

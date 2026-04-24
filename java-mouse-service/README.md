@@ -169,32 +169,42 @@ you can drop it to `250` for tighter responsiveness to genuine input.
 The `human-curve` strategy reads `movement.human_curve` for its speed and
 arc. All sub-keys are optional — omit any to fall back to the default.
 
+#### Presets (one-liner option)
+
+The fastest way to change the feel is the `preset` key:
+
+```yaml
+movement:
+  human_curve:
+    preset: subtle    # subtle | balanced | lively
+```
+
+| Preset     | Feel                                    |
+| ---------- | --------------------------------------- |
+| `subtle`   | Smaller, slower, almost straight arc — barely noticeable. |
+| `balanced` | Default feel — moderate arc and pace.  |
+| `lively`   | Bigger, snappier, strongly curved — clearly human-looking. |
+
+Any explicit sub-key you add **overrides** the corresponding preset value:
+
+```yaml
+movement:
+  human_curve:
+    preset: subtle       # sets all seven fields to the subtle defaults…
+    curvature: 0.45      # …but this explicit key wins for curvature only
+```
+
+Resolution order (highest → lowest): explicit sub-key → preset value → hard-coded default.
+
+#### Individual knobs
+
 | Setting          | Default                  | What it controls                                                                                          |
 | ---------------- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `preset`         | *(none)*                 | Named baseline: `subtle`, `balanced`, or `lively`. Overridden by any explicit sub-key below.             |
 | `radius`         | `{ min: 15, max: 25 }`   | Outbound distance (px) from the resting cursor position. Bigger = more visible motion.                    |
 | `step_pause_ms`  | `{ min: 8,  max: 14 }`   | Pause (ms) between sampled points along the Bezier. Smaller = faster sweep.                               |
 | `dwell_ms`       | `{ min: 90, max: 180 }`  | Pause (ms) at the apex before the inbound leg. Longer = a more "deliberate" arrival.                      |
 | `curvature`      | `0.45`                   | Max perpendicular Bezier control-point offset, as a fraction of segment length. `0.0` = straight, higher = more pronounced arc. |
-
-Profiles to copy-paste:
-
-```yaml
-# Subtle: smaller, slower, almost straight
-movement:
-  human_curve:
-    radius: { min: 8, max: 14 }
-    step_pause_ms: { min: 12, max: 20 }
-    dwell_ms: { min: 120, max: 240 }
-    curvature: 0.2
-
-# Lively: bigger, snappier, very curved
-movement:
-  human_curve:
-    radius: { min: 25, max: 45 }
-    step_pause_ms: { min: 4, max: 8 }
-    dwell_ms: { min: 60, max: 120 }
-    curvature: 0.7
-```
 
 ---
 

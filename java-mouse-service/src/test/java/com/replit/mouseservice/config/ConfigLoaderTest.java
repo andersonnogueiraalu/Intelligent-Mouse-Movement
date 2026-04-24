@@ -230,6 +230,118 @@ class ConfigLoaderTest {
                 config.movement().humanCurve());
     }
 
+    // ---- human_curve preset tests ----
+
+    @Test
+    void presetSubtleExpandsToCorrectValues() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    preset: subtle
+                """;
+        MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().humanCurve();
+
+        MovementConfig.HumanCurveConfig expected =
+                MovementConfig.HumanCurvePreset.SUBTLE.config();
+        assertEquals(expected, hc);
+    }
+
+    @Test
+    void presetBalancedExpandsToCorrectValues() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    preset: balanced
+                """;
+        MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().humanCurve();
+
+        assertEquals(MovementConfig.HumanCurvePreset.BALANCED.config(), hc);
+    }
+
+    @Test
+    void presetLivelyExpandsToCorrectValues() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    preset: lively
+                """;
+        MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().humanCurve();
+
+        assertEquals(MovementConfig.HumanCurvePreset.LIVELY.config(), hc);
+    }
+
+    @Test
+    void presetCaseInsensitive() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    preset: SUBTLE
+                """;
+        MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().humanCurve();
+
+        assertEquals(MovementConfig.HumanCurvePreset.SUBTLE.config(), hc);
+    }
+
+    @Test
+    void explicitSubKeyOverridesPreset() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    preset: subtle
+                    curvature: 0.6
+                    radius:
+                      min: 30
+                      max: 50
+                """;
+        MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().humanCurve();
+
+        // curvature and radius are explicitly set — they win over the preset.
+        assertEquals(0.6, hc.curvature(), 1e-9);
+        assertEquals(30, hc.radiusMinPx());
+        assertEquals(50, hc.radiusMaxPx());
+        // step_pause_ms and dwell_ms not specified — come from the subtle preset.
+        assertEquals(MovementConfig.HumanCurvePreset.SUBTLE.config().stepPauseMinMs(),
+                hc.stepPauseMinMs());
+        assertEquals(MovementConfig.HumanCurvePreset.SUBTLE.config().dwellMinMs(),
+                hc.dwellMinMs());
+    }
+
+    @Test
+    void unknownPresetFallsBackToDefaultsWithWarnLog() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      human_curve:
+                        preset: turbo
+                    """;
+            MovementConfig.HumanCurveConfig hc = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                    .movement().humanCurve();
+
+            assertEquals(MovementConfig.HumanCurveConfig.defaults(), hc,
+                    "Unknown preset should fall back to hard-coded defaults");
+
+            boolean warnLogged = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .anyMatch(m -> m.contains("turbo"));
+            assertTrue(warnLogged, "WARN should mention the unknown preset name");
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
     @Test
     void parsesTrayLabelsFullBlock() {
         String yaml = """
