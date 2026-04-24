@@ -192,79 +192,38 @@
 
     <profiles>
         <!--
-            Build a one-click Windows installer with a bundled JRE, and
-            optionally Authenticode-sign both the launcher .exe and the MSI.
+            Windows installer profile — bundles a JRE and optionally signs
+            both the launcher .exe and the MSI with Authenticode (jsign).
 
-            UNSIGNED build (default, suitable for dev / CI without a cert):
-              mvn -Pwindows-installer clean package
-            Output: target/installer/IntelligentMouseService-1.0.0.msi
-
-            SIGNED build (removes SmartScreen "unknown publisher" warning):
-              CODESIGN_PFX=/path/to/cert.pfx \
-              CODESIGN_PFX_PASSWORD=secret    \
+            Build command (unsigned and signed):
+              mvn -Pwindows-installer clean verify
               mvn -Pwindows-installer -Dcodesign.skip=false clean verify
-            Output: same MSI, with both the embedded launcher .exe and the
-                    MSI itself carrying a valid Authenticode signature.
 
-            Requires (on the build machine):
-              • Java 17+ JDK with jpackage on PATH
-              • WiX Toolset 3.x (candle.exe / light.exe) for MSI output
+            Requires: JDK 17+ with jpackage; WiX Toolset 3.x for MSI output.
 
-            The build uses a TWO-PHASE jpackage strategy so the launcher .exe
-            can be signed before being packaged into the MSI:
-              prepare-package — jpackage builds the app-image (EXE + JRE dir)
-              package         — jsign signs the EXE (skipped if codesign.skip),
-                                then jpackage wraps the app-image into the MSI
-              pre-integration-test — jsign signs the MSI (skipped if skip)
+            Phase sequence (all after `package` so the shaded JAR exists):
+              pre-integration-test  — build-app-image (EXE + JRE directory)
+              integration-test      — sign-launcher-exe (skipped by default)
+              post-integration-test — build-msi (packages app-image into MSI)
+              verify                — sign-msi (skipped by default)
 
-            jsign (declared first in the plugin list) runs its package-phase
-            execution before jpackage (declared second), which is the ordering
-            guarantee that ensures the EXE is signed before the MSI is sealed.
-
-            "Start with Windows" is offered to the user from the tray menu
-            after first launch (writes HKCU\...\Run). It is intentionally not
-            forced on at install time so we never enable autostart without
-            consent. To preset it, ship a config.yaml next to the launcher
-            with `behavior.start_with_windows: true`.
+            See codesign.* properties above for the required env vars.
+            "Start with Windows" is opt-in from the tray menu, not forced at
+            install time.  See behavior.start_with_windows in config.yaml.
         -->
         <profile>
             <id>windows-installer</id>
             <build>
                 <plugins>
 
-                    <!--
-                        Two-phase jpackage build that allows signing the launcher
-                        .exe BEFORE it is sealed inside the MSI.
-
-                        The fat JAR is produced by maven-shade-plugin at the
-                        `package` phase (in the base build section above).  All
-                        jpackage and jsign steps therefore run in POST-package
-                        lifecycle phases, which guarantees the JAR already exists:
-
-                          pre-integration-test  — build-app-image
-                          integration-test      — sign-launcher-exe  (skipped when
-                                                  codesign.skip=true, the default)
-                          post-integration-test — build-msi (uses the already-signed
-                                                  or unsigned EXE from app-image)
-                          verify                — sign-msi  (skipped when skip=true)
-
-                        Both unsigned and signed builds use the same lifecycle
-                        target so the output path is always predictable:
-                          unsigned:  mvn -Pwindows-installer clean verify
-                          signed:    mvn -Pwindows-installer -Dcodesign.skip=false
-                                         clean verify
-                    -->
+                    <!-- Step 1 + 3: two-phase jpackage build. -->
                     <plugin>
                         <groupId>org.panteleyev</groupId>
                         <artifactId>jpackage-maven-plugin</artifactId>
                         <version>1.6.5</version>
                         <executions>
 
-                            <!--
-                                Step 1: produce the raw application directory
-                                (launcher EXE + bundled JRE).  The EXE can be
-                                signed in the next phase before the MSI is built.
-                            -->
+                            <!-- Step 1: app-image (EXE + bundled JRE). -->
                             <execution>
                                 <id>build-app-image</id>
                                 <phase>pre-integration-test</phase>
@@ -277,24 +236,18 @@
                                     <vendor>Replit</vendor>
                                     <description>${project.description}</description>
                                     <copyright>Copyright (c) Replit</copyright>
-
                                     <input>${project.build.directory}</input>
                                     <mainJar>${project.build.finalName}.jar</mainJar>
                                     <mainClass>com.replit.mouseservice.Main</mainClass>
-
                                     <destination>${project.build.directory}/app-image</destination>
                                     <type>app-image</type>
-
-                                    <!-- No console window for the bundled launcher. -->
                                     <winConsole>false</winConsole>
                                 </configuration>
                             </execution>
 
                             <!--
-                                Step 3: wrap the (optionally signed) app-image
-                                into an MSI using the appImage parameter so
-                                jpackage re-uses the existing EXE rather than
-                                creating a fresh, unsigned one.
+                                Step 3: MSI from the app-image directory.
+                                appImage preserves any signature on the EXE.
                             -->
                             <execution>
                                 <id>build-msi</id>
@@ -308,25 +261,18 @@
                                     <vendor>Replit</vendor>
                                     <description>${project.description}</description>
                                     <copyright>Copyright (c) Replit</copyright>
-
                                     <appImage>${project.build.directory}/app-image/${jpackage.app.name}</appImage>
-
                                     <destination>${project.build.directory}/installer</destination>
                                     <type>MSI</type>
-
-                                    <!-- Run silently (no console window). -->
                                     <winConsole>false</winConsole>
-                                    <!-- Per-user install — no UAC prompt, easy uninstall. -->
+                                    <!-- Per-user install — no UAC prompt. -->
                                     <winPerUserInstall>true</winPerUserInstall>
-                                    <!-- Allow the user to pick the install dir. -->
                                     <winDirChooser>true</winDirChooser>
-                                    <!-- Add Start-menu entry under our own group. -->
                                     <winMenu>true</winMenu>
                                     <winMenuGroup>Intelligent Mouse Service</winMenuGroup>
-                                    <!-- Offer a desktop shortcut (user can untick it). -->
                                     <winShortcut>true</winShortcut>
                                     <winShortcutPrompt>true</winShortcutPrompt>
-                                    <!-- Stable upgrade GUID so MSI upgrades don't duplicate. -->
+                                    <!-- Stable upgrade GUID — prevents duplicate installs. -->
                                     <winUpgradeUuid>4f3c0f8a-3b8b-4d67-9b6e-9a3f1b7c1c10</winUpgradeUuid>
                                 </configuration>
                             </execution>
@@ -334,36 +280,14 @@
                         </executions>
                     </plugin>
 
-                    <!--
-                        Authenticode signing via jsign — a pure-Java Authenticode
-                        implementation that works on any OS (no Windows SDK needed).
-
-                        sign-launcher-exe: integration-test phase (step 2 — after
-                          app-image is built, before MSI is assembled).
-                        sign-msi: verify phase (step 4 — after MSI is sealed).
-
-                        Both executions skip silently when codesign.skip=true
-                        (the default), so unsigned builds produce a functional
-                        but unsigned installer with zero extra configuration.
-
-                        jsign parameter names (net.jsign:jsign-maven-plugin:7.0):
-                          keystore  — path to the .pfx / .p12 file
-                          storetype — PKCS12 for a PFX file
-                          storepass — password protecting the keystore
-                          alias     — cert alias (auto-detected when empty)
-                          tsaurl    — RFC-3161 timestamp authority URL
-                    -->
+                    <!-- Steps 2 + 4: Authenticode signing via jsign (pure Java). -->
                     <plugin>
                         <groupId>net.jsign</groupId>
                         <artifactId>jsign-maven-plugin</artifactId>
                         <version>7.0</version>
                         <executions>
 
-                            <!--
-                                Step 2: sign the launcher .exe before it is
-                                packaged into the MSI.
-                                EXE path: target/app-image/<AppName>/<AppName>.exe
-                            -->
+                            <!-- Step 2: sign EXE before MSI is assembled. -->
                             <execution>
                                 <id>sign-launcher-exe</id>
                                 <phase>integration-test</phase>
@@ -382,10 +306,7 @@
                                 </configuration>
                             </execution>
 
-                            <!--
-                                Step 4: sign the sealed MSI.
-                                MSI path: target/installer/<AppName>-<version>.msi
-                            -->
+                            <!-- Step 4: sign the sealed MSI. -->
                             <execution>
                                 <id>sign-msi</id>
                                 <phase>verify</phase>
