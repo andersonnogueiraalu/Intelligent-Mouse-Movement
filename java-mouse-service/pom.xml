@@ -192,16 +192,34 @@
 
     <profiles>
         <!--
-            Build a one-click Windows installer with a bundled JRE.
+            Build a one-click Windows installer with a bundled JRE, and
+            optionally Authenticode-sign both the launcher .exe and the MSI.
 
-            Activate with:  mvn -Pwindows-installer clean package
-            Requires:       Java 17+ JDK with jpackage on PATH, plus WiX 3.x
-                            (light.exe / candle.exe) for MSI output.
-            Output:         target/installer/IntelligentMouseService-1.0.0.msi
+            UNSIGNED build (default, suitable for dev / CI without a cert):
+              mvn -Pwindows-installer clean package
+            Output: target/installer/IntelligentMouseService-1.0.0.msi
 
-            The installer drops a Start-menu shortcut, an optional desktop
-            shortcut, and bundles a trimmed-down runtime image so end users
-            do not need to install Java themselves.
+            SIGNED build (removes SmartScreen "unknown publisher" warning):
+              CODESIGN_PFX=/path/to/cert.pfx \
+              CODESIGN_PFX_PASSWORD=secret    \
+              mvn -Pwindows-installer -Dcodesign.skip=false clean verify
+            Output: same MSI, with both the embedded launcher .exe and the
+                    MSI itself carrying a valid Authenticode signature.
+
+            Requires (on the build machine):
+              • Java 17+ JDK with jpackage on PATH
+              • WiX Toolset 3.x (candle.exe / light.exe) for MSI output
+
+            The build uses a TWO-PHASE jpackage strategy so the launcher .exe
+            can be signed before being packaged into the MSI:
+              prepare-package — jpackage builds the app-image (EXE + JRE dir)
+              package         — jsign signs the EXE (skipped if codesign.skip),
+                                then jpackage wraps the app-image into the MSI
+              pre-integration-test — jsign signs the MSI (skipped if skip)
+
+            jsign (declared first in the plugin list) runs its package-phase
+            execution before jpackage (declared second), which is the ordering
+            guarantee that ensures the EXE is signed before the MSI is sealed.
 
             "Start with Windows" is offered to the user from the tray menu
             after first launch (writes HKCU\...\Run). It is intentionally not
@@ -213,14 +231,102 @@
             <id>windows-installer</id>
             <build>
                 <plugins>
+
+                    <!--
+                        jsign MUST be declared BEFORE jpackage in this list.
+                        Maven executes same-phase plugin executions in plugin
+                        declaration order; this guarantees that sign-launcher-exe
+                        (package phase) runs before build-msi (also package phase),
+                        so the EXE is already signed when jpackage seals it into
+                        the MSI.
+
+                        sign-launcher-exe  — package phase
+                        sign-msi           — pre-integration-test phase
+                                             (unsigned builds run mvn … package;
+                                              signed builds run mvn … verify)
+                    -->
+                    <plugin>
+                        <groupId>net.jsign</groupId>
+                        <artifactId>jsign-maven-plugin</artifactId>
+                        <version>7.0</version>
+                        <executions>
+
+                            <!--
+                                Sign the launcher .exe produced by the
+                                build-app-image jpackage step (prepare-package
+                                phase) before it gets packaged into the MSI.
+                                Path: target/app-image/<AppName>/<AppName>.exe
+                            -->
+                            <execution>
+                                <id>sign-launcher-exe</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${codesign.skip}</skip>
+                                    <file>${project.build.directory}/app-image/${jpackage.app.name}/${jpackage.app.name}.exe</file>
+                                    <keystore>${codesign.pfx}</keystore>
+                                    <keystoreType>PKCS12</keystoreType>
+                                    <keystorePassword>${codesign.pfx.password}</keystorePassword>
+                                    <alias>${codesign.alias}</alias>
+                                    <tsaurl>${codesign.tsa.url}</tsaurl>
+                                    <name>${project.name}</name>
+                                </configuration>
+                            </execution>
+
+                            <!--
+                                Sign the sealed MSI after jpackage has built it
+                                from the (optionally signed) app-image.
+                                Bound to pre-integration-test so the signed build
+                                command is:  mvn … -Dcodesign.skip=false … verify
+                                Unsigned builds stop at `package` and skip this.
+                            -->
+                            <execution>
+                                <id>sign-msi</id>
+                                <phase>pre-integration-test</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${codesign.skip}</skip>
+                                    <file>${project.build.directory}/installer/${jpackage.app.name}-${project.version}.msi</file>
+                                    <keystore>${codesign.pfx}</keystore>
+                                    <keystoreType>PKCS12</keystoreType>
+                                    <keystorePassword>${codesign.pfx.password}</keystorePassword>
+                                    <alias>${codesign.alias}</alias>
+                                    <tsaurl>${codesign.tsa.url}</tsaurl>
+                                    <name>${project.name}</name>
+                                </configuration>
+                            </execution>
+
+                        </executions>
+                    </plugin>
+
+                    <!--
+                        Two-execution jpackage build:
+                          build-app-image (prepare-package) — raw EXE + JRE dir
+                          build-msi       (package)         — MSI from app-image
+                        Declaring this AFTER jsign ensures that within the
+                        package phase Maven runs sign-launcher-exe first and
+                        build-msi second.
+                    -->
                     <plugin>
                         <groupId>org.panteleyev</groupId>
                         <artifactId>jpackage-maven-plugin</artifactId>
                         <version>1.6.5</version>
                         <executions>
+
+                            <!--
+                                Phase 1 — app-image: produce the raw application
+                                directory containing the launcher .exe and the
+                                bundled JRE.  The EXE can then be signed by the
+                                sign-launcher-exe jsign execution (package phase)
+                                before the MSI is assembled.
+                            -->
                             <execution>
-                                <id>build-windows-installer</id>
-                                <phase>package</phase>
+                                <id>build-app-image</id>
+                                <phase>prepare-package</phase>
                                 <goals>
                                     <goal>jpackage</goal>
                                 </goals>
@@ -234,6 +340,41 @@
                                     <input>${project.build.directory}</input>
                                     <mainJar>${project.build.finalName}.jar</mainJar>
                                     <mainClass>com.replit.mouseservice.Main</mainClass>
+
+                                    <destination>${project.build.directory}/app-image</destination>
+                                    <type>app-image</type>
+
+                                    <!-- No console window for the bundled launcher. -->
+                                    <winConsole>false</winConsole>
+                                </configuration>
+                            </execution>
+
+                            <!--
+                                Phase 2 — MSI: package the app-image (with the
+                                already-signed .exe) into a Windows installer.
+                                Uses appImage input so jpackage does not
+                                re-create the launcher binary from scratch.
+                            -->
+                            <execution>
+                                <id>build-msi</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>jpackage</goal>
+                                </goals>
+                                <configuration>
+                                    <name>${jpackage.app.name}</name>
+                                    <appVersion>${project.version}</appVersion>
+                                    <vendor>Replit</vendor>
+                                    <description>${project.description}</description>
+                                    <copyright>Copyright (c) Replit</copyright>
+
+                                    <!--
+                                        Point jpackage at the app-image directory
+                                        rather than re-building from the JAR; this
+                                        preserves any Authenticode signature applied
+                                        to the .exe in the previous step.
+                                    -->
+                                    <appImage>${project.build.directory}/app-image/${jpackage.app.name}</appImage>
 
                                     <destination>${project.build.directory}/installer</destination>
                                     <type>MSI</type>
@@ -254,84 +395,10 @@
                                     <winUpgradeUuid>4f3c0f8a-3b8b-4d67-9b6e-9a3f1b7c1c10</winUpgradeUuid>
                                 </configuration>
                             </execution>
+
                         </executions>
                     </plugin>
 
-                    <!--
-                        Authenticode-sign the produced MSI so that Windows
-                        SmartScreen recognises the publisher and does not show
-                        the "Windows protected your PC" warning.
-
-                        jsign is a pure-Java Authenticode implementation that
-                        runs on any OS (no Windows SDK / signtool.exe needed),
-                        making it suitable for Linux/Mac CI pipelines that
-                        cross-build the installer.
-
-                        Binding is phase=package so it executes immediately
-                        after jpackage (same phase, later declaration order).
-
-                        Signing is SKIPPED by default — see the codesign.*
-                        properties at the top of this file for the opt-in
-                        command and the required environment variables.
-                    -->
-                    <plugin>
-                        <groupId>net.jsign</groupId>
-                        <artifactId>jsign-maven-plugin</artifactId>
-                        <version>7.0</version>
-                        <executions>
-                            <execution>
-                                <id>sign-msi</id>
-                                <phase>package</phase>
-                                <goals>
-                                    <goal>sign</goal>
-                                </goals>
-                                <configuration>
-                                    <skip>${codesign.skip}</skip>
-
-                                    <!--
-                                        jpackage names the MSI:
-                                        <appName>-<appVersion>.msi
-                                        Both parts are the same properties
-                                        used to configure jpackage above.
-                                    -->
-                                    <file>${project.build.directory}/installer/${jpackage.app.name}-${project.version}.msi</file>
-
-                                    <!--
-                                        Certificate supplied as a PKCS #12
-                                        (.pfx / .p12) file.  Path and password
-                                        are read from env vars set before the
-                                        build — no secrets in source control.
-                                    -->
-                                    <keystore>${codesign.pfx}</keystore>
-                                    <keystoreType>PKCS12</keystoreType>
-                                    <keystorePassword>${codesign.pfx.password}</keystorePassword>
-
-                                    <!--
-                                        Alias is optional for a PFX containing
-                                        exactly one certificate; set
-                                        CODESIGN_ALIAS when the file has
-                                        multiple entries.
-                                    -->
-                                    <alias>${codesign.alias}</alias>
-
-                                    <!--
-                                        RFC-3161 counter-signature from a
-                                        trusted TSA so the signature stays
-                                        valid after the certificate expires.
-                                        Defaults to DigiCert; override with
-                                        -Dcodesign.tsa.url=<url>.
-                                    -->
-                                    <tsaurl>${codesign.tsa.url}</tsaurl>
-
-                                    <!--
-                                        Human-readable program name embedded in
-                                        the signature and shown by SmartScreen.
-                                    -->
-                                    <name>${project.name}</name>
-                                </configuration>
-                            </execution>
-                        </executions>
-                    </plugin>
                 </plugins>
             </build>
         </profile>

@@ -311,8 +311,20 @@ The installer:
 
 Without a code-signing certificate Windows SmartScreen will show a
 *"Windows protected your PC — Unknown publisher"* warning when users
-double-click the downloaded MSI. Signing the installer with an
-Authenticode certificate makes that warning go away.
+double-click the downloaded MSI. Signing both the installer and the
+bundled launcher `.exe` removes that warning and prevents AV tools from
+flagging the binary after installation.
+
+#### What gets signed
+
+The build uses a two-phase jpackage strategy so that **both** artefacts
+carry an Authenticode signature:
+
+1. **`IntelligentMouseService.exe`** — the launcher binary created by
+   jpackage in the app-image phase, signed *before* it is embedded in
+   the MSI.
+2. **`IntelligentMouseService-1.0.0.msi`** — the installer itself,
+   signed after jpackage seals it.
 
 #### Getting a certificate
 
@@ -320,7 +332,7 @@ Authenticode certificate makes that warning go away.
 |---|---|
 | Public / commercial release | [DigiCert](https://www.digicert.com/signing/code-signing-certificates), [Sectigo](https://sectigo.com/ssl-certificates-tls/code-signing), or [GlobalSign](https://www.globalsign.com/en/code-signing-certificate) OV or EV code-signing certificate (~$300–$500/yr) |
 | Internal / enterprise deployment | An OV certificate issued by your organisation's internal CA |
-| Local testing (no SmartScreen trust) | A self-signed certificate created with `New-SelfSignedCertificate` in PowerShell; useful to confirm the signing pipeline works before spending money on a CA-issued cert |
+| Local testing (no SmartScreen trust) | A self-signed certificate created with `New-SelfSignedCertificate` in PowerShell; useful to verify the signing pipeline before purchasing a CA-issued cert |
 
 The CA issues a **PFX (PKCS #12) file** containing your private key and
 the certificate chain. Store it in a safe location such as a secrets
@@ -328,12 +340,12 @@ manager or a CI/CD variable — **never commit it to the repository**.
 
 #### Running a signed build
 
-The `windows-installer` Maven profile uses
+The `windows-installer` profile uses
 [jsign](https://ebourg.github.io/jsign/) — a pure-Java Authenticode
 implementation — so signing works on any OS without requiring the
 Windows SDK or `signtool.exe`.
 
-Set three environment variables before building:
+Set environment variables before building:
 
 ```powershell
 # PowerShell (Windows build machine or CI)
@@ -350,48 +362,66 @@ export CODESIGN_PFX=/opt/secrets/my-certificate.pfx
 export CODESIGN_PFX_PASSWORD=pfx-password-here
 ```
 
-Then build with the `-Dcodesign.skip=false` flag:
+Then build with `-Dcodesign.skip=false` and run through the `verify`
+lifecycle (so that the MSI-signing step at the `pre-integration-test`
+phase is included):
 
 ```powershell
-mvn -Pwindows-installer -Dcodesign.skip=false clean package
+mvn -Pwindows-installer -Dcodesign.skip=false clean verify
 ```
 
-The MSI is signed immediately after jpackage produces it. The signature
-includes an RFC-3161 counter-signature from DigiCert's timestamp
-authority by default, which means the installer remains trusted even
-after your certificate expires.
+The build sequence for a signed installer is:
+1. `prepare-package` — jpackage creates the app-image with the launcher EXE
+2. `package` — jsign signs the EXE, then jpackage packages it into the MSI
+3. `pre-integration-test` — jsign signs the MSI
+
+Signatures include an RFC-3161 counter-signature from DigiCert's TSA by
+default, so the installer stays trusted after the certificate expires.
 
 To use a different timestamp authority (e.g. Sectigo):
 
 ```powershell
 mvn -Pwindows-installer -Dcodesign.skip=false `
     -Dcodesign.tsa.url=http://timestamp.sectigo.com `
-    clean package
+    clean verify
 ```
 
 #### Verifying the signature
 
-After a signed build, confirm the MSI is properly signed:
+After a signed build, check both artefacts:
 
 ```powershell
-# Built-in Windows signature check
+# Launcher EXE
+Get-AuthenticodeSignature `
+    target\app-image\IntelligentMouseService\IntelligentMouseService.exe `
+    | Format-List
+
+# MSI installer
 Get-AuthenticodeSignature `
     target\installer\IntelligentMouseService-1.0.0.msi | Format-List
+```
 
-# Or with signtool (Windows SDK)
+Both should report `Status: Valid` and show your certificate's *Subject*
+and *Thumbprint* fields. With `signtool`:
+
+```powershell
+signtool verify /pa /v `
+    target\app-image\IntelligentMouseService\IntelligentMouseService.exe
 signtool verify /pa /v `
     target\installer\IntelligentMouseService-1.0.0.msi
 ```
 
-Both should report `Status: Valid` and show your certificate's
-*Subject* / *Thumbprint* fields.
-
 #### Unsigned builds
 
-Omitting `-Dcodesign.skip=false` (or passing `-Dcodesign.skip=true`)
-skips the signing step entirely. The resulting MSI is fully functional
-but will trigger SmartScreen on first run. This is the default for
-everyday developer builds.
+Omitting `-Dcodesign.skip=false` (or setting `-Dcodesign.skip=true`)
+skips both signing steps. The resulting MSI is fully functional but will
+trigger SmartScreen on first run. Unsigned builds can stop at `package`:
+
+```powershell
+mvn -Pwindows-installer clean package
+```
+
+This is the default for everyday developer builds.
 
 ---
 
