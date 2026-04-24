@@ -156,7 +156,11 @@ public final class ConfigLoader {
             } else {
                 throw new ConfigValidationException(
                         "Unknown human_curve preset '" + presetName
-                        + "'. Valid values: subtle, balanced, lively.");
+                        + "'. Valid values: "
+                        + java.util.Arrays.stream(MovementConfig.HumanCurvePreset.values())
+                                .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
+                                .collect(java.util.stream.Collectors.joining(", "))
+                        + ".");
             }
         }
 
@@ -254,7 +258,11 @@ public final class ConfigLoader {
             } else {
                 throw new ConfigValidationException(
                         "movement.random_small.preset '" + presetName
-                        + "' is not a recognised preset. Valid values: subtle, balanced, lively.");
+                        + "' is not a recognised preset. Valid values: "
+                        + java.util.Arrays.stream(MovementConfig.RandomSmallPreset.values())
+                                .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
+                                .collect(java.util.stream.Collectors.joining(", "))
+                        + ".");
             }
         }
 
