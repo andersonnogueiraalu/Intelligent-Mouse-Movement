@@ -5,10 +5,11 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Records the timestamp of the most recently observed user interaction.
  *
- * <p>Phase 1 only writes to this tracker from the service itself (after
- * each simulated movement is treated as "the system did this, not a user").
- * Phase 2 is expected to plug in a global keyboard/mouse hook (e.g.
- * JNativeHook) that calls {@link #recordActivity()} on every real input.
+ * <p>{@link com.replit.mouseservice.control.GlobalInputHook} (JNativeHook)
+ * calls {@link #recordActivity()} on every real keyboard or mouse event.
+ * {@link com.replit.mouseservice.control.ActivityDetector} reads
+ * {@link #idleDurationMs()} to decide whether the user has been idle long
+ * enough for a simulated movement to proceed.
  */
 public final class LastActivityTracker {
 

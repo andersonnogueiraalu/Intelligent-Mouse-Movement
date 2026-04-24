@@ -97,7 +97,9 @@ movement:
 
 detection:
   inactivity_threshold: 30000       # idle ms before service activates
-  check_interval: 5000              # ms — reserved for Phase 2 hooks
+  check_interval: 5000              # ms — how often idleness is polled when the
+                                    # user is active; smaller values make the service
+                                    # react faster once the user stops interacting
   simulated_movement_grace_ms: 750  # ms after each synthetic move during which
                                     # native mouse events are ignored (avoids
                                     # the service mistaking its own moves for
@@ -214,7 +216,7 @@ com.replit.mouseservice
 ├── state/                     # Layer 3 — service & activity state
 │   ├── ServiceState (enum)
 │   ├── ServiceStateManager    # thread-safe state machine
-│   └── LastActivityTracker    # extension point for Phase 2 hooks
+│   └── LastActivityTracker    # tracks last real input event (fed by GlobalInputHook)
 │
 ├── action/                    # Layer 2 — OS abstraction
 │   ├── MouseController        # interface
@@ -499,10 +501,9 @@ no-op at logon (Windows simply skips it).
 
 ## Roadmap
 
-- **Phase 2** — JNativeHook integration: real keyboard/mouse listener
-  feeding `LastActivityTracker` so the service truly defers to live
-  user input.
-- **Phase 3** — System tray UI: pause / resume / quit, current state
-  indicator, configuration editor.
+- **Phase 2** ✅ — JNativeHook integration: real keyboard/mouse
+  listener feeds `LastActivityTracker` and drives the activity detector.
+- **Phase 3** ✅ — System tray UI: pause / resume / quit, current
+  state tooltip, Start-with-Windows toggle, configurable labels.
 - **Phase 4** — JNA + Windows `SendInput`: enterprise-grade synthetic
   input that more accurately mimics real human movement.

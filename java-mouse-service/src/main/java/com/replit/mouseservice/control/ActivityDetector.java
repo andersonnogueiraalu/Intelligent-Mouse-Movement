@@ -4,9 +4,11 @@ import com.replit.mouseservice.state.LastActivityTracker;
 
 /**
  * Decides whether the user has been idle long enough that the service
- * should perform a movement. Currently a thin wrapper over
- * {@link LastActivityTracker}; in Phase 2 it will own the JNativeHook
- * listener as well so it can both observe and report inactivity.
+ * should perform a movement.
+ *
+ * <p>Uses a {@link LastActivityTracker} fed by the
+ * {@code GlobalInputHook} (JNativeHook) to observe real keyboard and
+ * mouse events and report inactivity.
  */
 public final class ActivityDetector {
 

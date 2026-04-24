@@ -66,7 +66,8 @@ public final class MouseMovementService {
                 stateManager,
                 config.movement().interval(),
                 config.behavior().pauseOnUserInput(),
-                globalInputHook
+                globalInputHook,
+                config.detection().checkInterval()
         );
     }
 
