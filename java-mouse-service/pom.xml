@@ -164,14 +164,24 @@
                         </goals>
                         <configuration>
                             <target>
+                                <!--
+                                    <restrict> + <size> filters the zipfileset
+                                    down to entries that are strictly non-zero
+                                    bytes, so the guard catches both a missing
+                                    entry AND a zero-byte placeholder that some
+                                    shade configurations can produce.
+                                -->
                                 <macrodef name="assertJarEntry">
                                     <attribute name="entry"/>
                                     <sequential>
-                                        <fail message="Required entry '@{entry}' is missing from ${project.build.directory}/${project.build.finalName}.jar — the maven-shade-plugin configuration is dropping JNativeHook native libraries. Windows input detection will not work. Check for a stray &lt;filters&gt; clause.">
+                                        <fail message="Required entry '@{entry}' is missing or zero-byte in ${project.build.directory}/${project.build.finalName}.jar — the maven-shade-plugin configuration is dropping JNativeHook native libraries. Windows input detection will not work. Check for a stray &lt;filters&gt; clause.">
                                             <condition>
                                                 <not>
                                                     <resourcecount when="greater" count="0">
-                                                        <zipfileset src="${project.build.directory}/${project.build.finalName}.jar" includes="@{entry}"/>
+                                                        <restrict>
+                                                            <zipfileset src="${project.build.directory}/${project.build.finalName}.jar" includes="@{entry}"/>
+                                                            <size when="more" size="0"/>
+                                                        </restrict>
                                                     </resourcecount>
                                                 </not>
                                             </condition>
