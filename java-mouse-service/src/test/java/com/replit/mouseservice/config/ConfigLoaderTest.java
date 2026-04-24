@@ -14,6 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigLoaderTest {
@@ -616,6 +617,424 @@ class ConfigLoaderTest {
         assertEquals(BehaviorConfig.defaults(), config.behavior());
         // Interval window also defaults when not provided.
         assertEquals(MovementConfig.IntervalConfig.defaults(), config.movement().interval());
+    }
+
+    // ---- movement.interval validation ----
+
+    @Test
+    void intervalMinGreaterThanMaxThrowsValidationException() {
+        String yaml = """
+                movement:
+                  interval:
+                    min: 90000
+                    max: 40000
+                """;
+        assertThrows(ConfigValidationException.class, () ->
+                ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "interval.min > interval.max must throw ConfigValidationException");
+    }
+
+    @Test
+    void negativeIntervalMinIsClampedToZero() {
+        String yaml = """
+                movement:
+                  interval:
+                    min: -1000
+                    max: 5000
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().interval().min(),
+                "Negative interval.min must be clamped to 0");
+        assertEquals(5000L, config.movement().interval().max());
+    }
+
+    @Test
+    void negativeIntervalMaxIsClampedToZero() {
+        String yaml = """
+                movement:
+                  interval:
+                    min: 0
+                    max: -500
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().interval().min());
+        assertEquals(0L, config.movement().interval().max(),
+                "Negative interval.max must be clamped to 0");
+    }
+
+    @Test
+    void equalIntervalMinMaxIsAllowed() {
+        String yaml = """
+                movement:
+                  interval:
+                    min: 5000
+                    max: 5000
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(5000L, config.movement().interval().min());
+        assertEquals(5000L, config.movement().interval().max());
+    }
+
+    // ---- movement.random_small validation ----
+
+    @Test
+    void randomSmallRadiusMinGreaterThanMaxThrowsValidationException() {
+        String yaml = """
+                movement:
+                  random_small:
+                    radius:
+                      min: 20
+                      max: 5
+                """;
+        assertThrows(ConfigValidationException.class, () ->
+                ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "random_small radius.min > radius.max must throw ConfigValidationException");
+    }
+
+    @Test
+    void randomSmallNegativeRadiusMinIsClampedToZero() {
+        String yaml = """
+                movement:
+                  random_small:
+                    radius:
+                      min: -5
+                      max: 10
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0, config.movement().randomSmall().radiusMinPx(),
+                "Negative random_small.radius.min must be clamped to 0");
+    }
+
+    @Test
+    void randomSmallHopCountZeroIsClampedToOne() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hop_count: 0
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(1, config.movement().randomSmall().hopCount(),
+                "hop_count of 0 must be clamped to 1");
+    }
+
+    @Test
+    void randomSmallNegativeHopCountIsClampedToOne() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hop_count: -3
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(1, config.movement().randomSmall().hopCount(),
+                "Negative hop_count must be clamped to 1");
+    }
+
+    @Test
+    void randomSmallHopCountOneIsAllowed() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hop_count: 1
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(1, config.movement().randomSmall().hopCount());
+    }
+
+    @Test
+    void randomSmallHopPauseMinGreaterThanMaxThrowsValidationException() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hop_pause_ms:
+                      min: 50
+                      max: 10
+                """;
+        assertThrows(ConfigValidationException.class, () ->
+                ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "hop_pause_ms.min > hop_pause_ms.max must throw ConfigValidationException");
+    }
+
+    @Test
+    void randomSmallNegativeHoldMsIsClampedToZero() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hold_ms: -200
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().randomSmall().holdMs(),
+                "Negative hold_ms must be clamped to 0");
+    }
+
+    @Test
+    void randomSmallInvalidFieldsProduceWarnLogsNamingTheField() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      random_small:
+                        hop_count: 0
+                        hold_ms: -100
+                    """;
+            ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("hop_count")),
+                    "Expected WARN mentioning 'hop_count'; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("hold_ms")),
+                    "Expected WARN mentioning 'hold_ms'; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    // ---- movement.human_curve validation ----
+
+    @Test
+    void humanCurveRadiusMinGreaterThanMaxThrowsValidationException() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    radius:
+                      min: 30
+                      max: 10
+                """;
+        assertThrows(ConfigValidationException.class, () ->
+                ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "human_curve radius.min > radius.max must throw ConfigValidationException");
+    }
+
+    @Test
+    void humanCurveNegativeRadiusMinIsClampedToZero() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    radius:
+                      min: -10
+                      max: 25
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0, config.movement().humanCurve().radiusMinPx(),
+                "Negative human_curve.radius.min must be clamped to 0");
+    }
+
+    @Test
+    void humanCurveStepPauseMinGreaterThanMaxThrowsValidationException() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    step_pause_ms:
+                      min: 20
+                      max: 5
+                """;
+        assertThrows(ConfigValidationException.class, () ->
+                ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "step_pause_ms.min > step_pause_ms.max must throw ConfigValidationException");
+    }
+
+    @Test
+    void humanCurveNegativeStepPauseMinIsClampedToZero() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    step_pause_ms:
+                      min: -5
+                      max: 14
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().humanCurve().stepPauseMinMs(),
+                "Negative step_pause_ms.min must be clamped to 0");
+    }
+
+    @Test
+    void humanCurveDwellMinGreaterThanMaxThrowsValidationException() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    dwell_ms:
+                      min: 300
+                      max: 100
+                """;
+        assertThrows(ConfigValidationException.class, () ->
+                ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                "dwell_ms.min > dwell_ms.max must throw ConfigValidationException");
+    }
+
+    @Test
+    void humanCurveNegativeDwellMinIsClampedToZero() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    dwell_ms:
+                      min: -50
+                      max: 180
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().humanCurve().dwellMinMs(),
+                "Negative dwell_ms.min must be clamped to 0");
+    }
+
+    @Test
+    void humanCurveNegativeStepPauseMaxIsClampedToZero() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    step_pause_ms:
+                      min: 0
+                      max: -3
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().humanCurve().stepPauseMaxMs(),
+                "Negative step_pause_ms.max must be clamped to 0");
+    }
+
+    @Test
+    void humanCurveNegativeDwellMaxIsClampedToZero() {
+        String yaml = """
+                movement:
+                  human_curve:
+                    dwell_ms:
+                      min: 0
+                      max: -100
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().humanCurve().dwellMaxMs(),
+                "Negative dwell_ms.max must be clamped to 0");
+    }
+
+    @Test
+    void randomSmallNegativeHopPauseMinIsClampedToZero() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hop_pause_ms:
+                      min: -10
+                      max: 30
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().randomSmall().hopPauseMinMs(),
+                "Negative hop_pause_ms.min must be clamped to 0");
+    }
+
+    @Test
+    void randomSmallNegativeHopPauseMaxIsClampedToZero() {
+        String yaml = """
+                movement:
+                  random_small:
+                    hop_pause_ms:
+                      min: 0
+                      max: -5
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(0L, config.movement().randomSmall().hopPauseMaxMs(),
+                "Negative hop_pause_ms.max must be clamped to 0");
+    }
+
+    @Test
+    void humanCurveInvalidFieldsProduceWarnLogsNamingTheField() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      human_curve:
+                        radius:
+                          min: -5
+                          max: 25
+                        step_pause_ms:
+                          min: -2
+                          max: 14
+                        dwell_ms:
+                          min: -10
+                          max: 180
+                    """;
+            ConfigLoader.parse(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("radius.min")),
+                    "Expected WARN mentioning 'radius.min'; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("step_pause_ms.min")),
+                    "Expected WARN mentioning 'step_pause_ms.min'; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("dwell_ms.min")),
+                    "Expected WARN mentioning 'dwell_ms.min'; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void validMovementFieldsPassThroughUnchanged() {
+        String yaml = """
+                movement:
+                  interval:
+                    min: 10000
+                    max: 60000
+                  random_small:
+                    radius: { min: 5, max: 10 }
+                    hop_count: 3
+                    hop_pause_ms: { min: 20, max: 40 }
+                    hold_ms: 150
+                  human_curve:
+                    radius: { min: 15, max: 25 }
+                    step_pause_ms: { min: 8, max: 14 }
+                    dwell_ms: { min: 90, max: 180 }
+                    curvature: 0.45
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(10000L, config.movement().interval().min());
+        assertEquals(60000L, config.movement().interval().max());
+        assertEquals(5, config.movement().randomSmall().radiusMinPx());
+        assertEquals(10, config.movement().randomSmall().radiusMaxPx());
+        assertEquals(3, config.movement().randomSmall().hopCount());
+        assertEquals(20L, config.movement().randomSmall().hopPauseMinMs());
+        assertEquals(40L, config.movement().randomSmall().hopPauseMaxMs());
+        assertEquals(150L, config.movement().randomSmall().holdMs());
+        assertEquals(15, config.movement().humanCurve().radiusMinPx());
+        assertEquals(25, config.movement().humanCurve().radiusMaxPx());
+        assertEquals(8L, config.movement().humanCurve().stepPauseMinMs());
+        assertEquals(14L, config.movement().humanCurve().stepPauseMaxMs());
+        assertEquals(90L, config.movement().humanCurve().dwellMinMs());
+        assertEquals(180L, config.movement().humanCurve().dwellMaxMs());
+        assertEquals(0.45, config.movement().humanCurve().curvature(), 1e-9);
     }
 
     // ---- helpers ----

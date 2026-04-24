@@ -95,10 +95,7 @@ public final class ConfigLoader {
         Map<String, Object> intervalMap = asMap(map.get("interval"));
         MovementConfig.IntervalConfig interval = intervalMap == null
                 ? defaults.interval()
-                : new MovementConfig.IntervalConfig(
-                        asLong(intervalMap.get("min"), defaults.interval().min()),
-                        asLong(intervalMap.get("max"), defaults.interval().max())
-                );
+                : parseInterval(intervalMap, defaults.interval());
 
         return new MovementConfig(
                 asString(map.get("strategy"), defaults.strategy()),
@@ -108,6 +105,27 @@ public final class ConfigLoader {
                 parseHumanCurve(asMap(map.get("human_curve")), defaults.humanCurve()),
                 parseRandomSmall(asMap(map.get("random_small")), defaults.randomSmall())
         );
+    }
+
+    private static MovementConfig.IntervalConfig parseInterval(
+            Map<String, Object> map,
+            MovementConfig.IntervalConfig defaults) {
+        long min = asLong(map.get("min"), defaults.min());
+        long max = asLong(map.get("max"), defaults.max());
+
+        if (min < 0) {
+            log.warn("movement.interval.min ({}) must be >= 0 ms; clamping to 0.", min);
+            min = 0L;
+        }
+        if (max < 0) {
+            log.warn("movement.interval.max ({}) must be >= 0 ms; clamping to 0.", max);
+            max = 0L;
+        }
+        if (min > max) {
+            throw new ConfigValidationException(
+                    "movement.interval.min (" + min + ") must be <= interval.max (" + max + ")");
+        }
+        return new MovementConfig.IntervalConfig(min, max);
     }
 
     /**
@@ -161,6 +179,47 @@ public final class ConfigLoader {
 
         double curvature = asDouble(map.get("curvature"), base.curvature());
 
+        // --- validation ---
+        if (radiusMin < 0) {
+            log.warn("movement.human_curve.radius.min ({}) must be >= 0; clamping to 0.", radiusMin);
+            radiusMin = 0;
+        }
+        if (radiusMax < 0) {
+            log.warn("movement.human_curve.radius.max ({}) must be >= 0; clamping to 0.", radiusMax);
+            radiusMax = 0;
+        }
+        if (radiusMin > radiusMax) {
+            throw new ConfigValidationException(
+                    "movement.human_curve.radius.min (" + radiusMin
+                            + ") must be <= radius.max (" + radiusMax + ")");
+        }
+        if (stepMin < 0) {
+            log.warn("movement.human_curve.step_pause_ms.min ({}) must be >= 0 ms; clamping to 0.", stepMin);
+            stepMin = 0L;
+        }
+        if (stepMax < 0) {
+            log.warn("movement.human_curve.step_pause_ms.max ({}) must be >= 0 ms; clamping to 0.", stepMax);
+            stepMax = 0L;
+        }
+        if (stepMin > stepMax) {
+            throw new ConfigValidationException(
+                    "movement.human_curve.step_pause_ms.min (" + stepMin
+                            + ") must be <= step_pause_ms.max (" + stepMax + ")");
+        }
+        if (dwellMin < 0) {
+            log.warn("movement.human_curve.dwell_ms.min ({}) must be >= 0 ms; clamping to 0.", dwellMin);
+            dwellMin = 0L;
+        }
+        if (dwellMax < 0) {
+            log.warn("movement.human_curve.dwell_ms.max ({}) must be >= 0 ms; clamping to 0.", dwellMax);
+            dwellMax = 0L;
+        }
+        if (dwellMin > dwellMax) {
+            throw new ConfigValidationException(
+                    "movement.human_curve.dwell_ms.min (" + dwellMin
+                            + ") must be <= dwell_ms.max (" + dwellMax + ")");
+        }
+
         return new MovementConfig.HumanCurveConfig(
                 radiusMin, radiusMax, stepMin, stepMax, dwellMin, dwellMax, curvature);
     }
@@ -185,6 +244,42 @@ public final class ConfigLoader {
                 : asLong(hopPause.get("max"), defaults.hopPauseMaxMs());
 
         long holdMs = asLong(map.get("hold_ms"), defaults.holdMs());
+
+        // --- validation ---
+        if (radiusMin < 0) {
+            log.warn("movement.random_small.radius.min ({}) must be >= 0; clamping to 0.", radiusMin);
+            radiusMin = 0;
+        }
+        if (radiusMax < 0) {
+            log.warn("movement.random_small.radius.max ({}) must be >= 0; clamping to 0.", radiusMax);
+            radiusMax = 0;
+        }
+        if (radiusMin > radiusMax) {
+            throw new ConfigValidationException(
+                    "movement.random_small.radius.min (" + radiusMin
+                            + ") must be <= radius.max (" + radiusMax + ")");
+        }
+        if (hopCount < 1) {
+            log.warn("movement.random_small.hop_count ({}) must be >= 1; clamping to 1.", hopCount);
+            hopCount = 1;
+        }
+        if (hopPauseMin < 0) {
+            log.warn("movement.random_small.hop_pause_ms.min ({}) must be >= 0 ms; clamping to 0.", hopPauseMin);
+            hopPauseMin = 0L;
+        }
+        if (hopPauseMax < 0) {
+            log.warn("movement.random_small.hop_pause_ms.max ({}) must be >= 0 ms; clamping to 0.", hopPauseMax);
+            hopPauseMax = 0L;
+        }
+        if (hopPauseMin > hopPauseMax) {
+            throw new ConfigValidationException(
+                    "movement.random_small.hop_pause_ms.min (" + hopPauseMin
+                            + ") must be <= hop_pause_ms.max (" + hopPauseMax + ")");
+        }
+        if (holdMs < 0) {
+            log.warn("movement.random_small.hold_ms ({}) must be >= 0 ms; clamping to 0.", holdMs);
+            holdMs = 0L;
+        }
 
         return new MovementConfig.RandomSmallConfig(
                 radiusMin, radiusMax, hopCount, hopPauseMin, hopPauseMax, holdMs);

@@ -84,8 +84,8 @@ movement:
   #   - { name: "random-small", weight: 1 }
   #   - { name: "human-curve",  weight: 3 }
   interval:
-    min: 40000                      # ms — earliest next move
-    max: 90000                      # ms — latest next move
+    min: 40000                      # ms — earliest next move (>= 0, <= max)
+    max: 90000                      # ms — latest next move  (>= 0, >= min)
   intensity: "subtle"               # subtle | moderate | visible
   # Tunables for the "random-small" strategy. Optional — omit any subkey to
   # keep the default. Ranges are inclusive; a value is randomised per cycle.
@@ -176,14 +176,18 @@ you can drop it to `250` for tighter responsiveness to genuine input.
 The `random-small` strategy reads `movement.random_small` for its motion
 shape. All sub-keys are optional — omit any to keep the default.
 
-| Key                    | Default | What it controls |
-| ---------------------- | ------- | ---------------- |
-| `radius.min`           | `5`     | Minimum px the cursor steps away from the rest point each cycle. |
-| `radius.max`           | `10`    | Maximum px — actual distance is chosen at random in `[min, max]`. |
-| `hop_count`            | `3`     | Number of intermediate steps on the outbound leg (and the same number on return). Higher values make the motion smoother but slower. |
-| `hop_pause_ms.min`     | `20`    | Lower bound (ms) for the delay between each individual hop. |
-| `hop_pause_ms.max`     | `20`    | Upper bound — set equal to `min` for a fixed pause. |
-| `hold_ms`              | `150`   | How long (ms) the cursor dwells at the apex before returning. |
+| Key                    | Default | Accepted range | What it controls |
+| ---------------------- | ------- | -------------- | ---------------- |
+| `radius.min`           | `5`     | `>= 0`, `<= radius.max` | Minimum px the cursor steps away from the rest point each cycle. |
+| `radius.max`           | `10`    | `>= 0`, `>= radius.min` | Maximum px — actual distance is chosen at random in `[min, max]`. |
+| `hop_count`            | `3`     | `>= 1`         | Number of intermediate steps on the outbound leg (and the same number on return). Higher values make the motion smoother but slower. |
+| `hop_pause_ms.min`     | `20`    | `>= 0`, `<= hop_pause_ms.max` | Lower bound (ms) for the delay between each individual hop. |
+| `hop_pause_ms.max`     | `20`    | `>= 0`, `>= hop_pause_ms.min` | Upper bound — set equal to `min` for a fixed pause. |
+| `hold_ms`              | `150`   | `>= 0`         | How long (ms) the cursor dwells at the apex before returning. |
+
+**Validation behaviour:** Negative `radius`, `hop_pause_ms`, or `hold_ms` values are clamped to
+`0` with a WARN log. A `hop_count < 1` is clamped to `1` with a WARN log. A `min > max`
+pair (for `radius` or `hop_pause_ms`) is a hard error that prevents startup.
 
 **Example — bigger, more deliberate nudge:**
 
@@ -239,13 +243,20 @@ Resolution order (highest → lowest): explicit sub-key → preset value → har
 
 #### Individual knobs
 
-| Setting          | Default                  | What it controls                                                                                          |
-| ---------------- | ------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `preset`         | *(none)*                 | Named baseline: `subtle`, `balanced`, or `lively`. Overridden by any explicit sub-key below.             |
-| `radius`         | `{ min: 15, max: 25 }`   | Outbound distance (px) from the resting cursor position. Bigger = more visible motion.                    |
-| `step_pause_ms`  | `{ min: 8,  max: 14 }`   | Pause (ms) between sampled points along the Bezier. Smaller = faster sweep.                               |
-| `dwell_ms`       | `{ min: 90, max: 180 }`  | Pause (ms) at the apex before the inbound leg. Longer = a more "deliberate" arrival.                      |
-| `curvature`      | `0.45`                   | Max perpendicular Bezier control-point offset, as a fraction of segment length. `0.0` = straight, higher = more pronounced arc. |
+| Setting              | Default                  | Accepted range                                  | What it controls |
+| -------------------- | ------------------------ | ----------------------------------------------- | ---------------- |
+| `preset`             | *(none)*                 | `subtle`, `balanced`, `lively`                  | Named baseline. Overridden by any explicit sub-key below. |
+| `radius.min`         | `15`                     | `>= 0`, `<= radius.max`                         | Minimum outbound distance (px) from the resting cursor position. |
+| `radius.max`         | `25`                     | `>= 0`, `>= radius.min`                         | Maximum outbound distance. Bigger = more visible motion. |
+| `step_pause_ms.min`  | `8`                      | `>= 0`, `<= step_pause_ms.max`                  | Lower bound (ms) between sampled points along the Bezier. |
+| `step_pause_ms.max`  | `14`                     | `>= 0`, `>= step_pause_ms.min`                  | Upper bound. Smaller values = faster sweep. |
+| `dwell_ms.min`       | `90`                     | `>= 0`, `<= dwell_ms.max`                       | Lower bound (ms) at the apex before the inbound leg. |
+| `dwell_ms.max`       | `180`                    | `>= 0`, `>= dwell_ms.min`                       | Upper bound. Longer = more "deliberate" arrival. |
+| `curvature`          | `0.45`                   | any `double` (typically `0.0`–`1.0`)            | Max perpendicular Bezier control-point offset, as a fraction of segment length. `0.0` = straight, higher = more pronounced arc. |
+
+**Validation behaviour:** Negative bounds for `radius`, `step_pause_ms`, or `dwell_ms` are clamped
+to `0` with a WARN log. A `min > max` pair for any of those fields is a hard error that prevents
+startup (`ConfigValidationException`).
 
 ---
 
