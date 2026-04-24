@@ -334,7 +334,7 @@ Key properties of the action:
 |---|---|---|
 | `Execute` | `immediate` | Runs in the user's logon session, so `HKCU` resolves to the correct hive |
 | `Return` | `ignore` | A missing key does not abort the uninstall |
-| Sequence | `Before="InstallInitialize"` with `REMOVE="ALL"` | Runs only during full uninstall, before any files are removed |
+| Sequence | `Before="InstallInitialize"` with `REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE` | Runs only during full uninstall (not upgrade); preserves the autostart entry when the user upgrades to a new version |
 
 #### Manual cleanup
 

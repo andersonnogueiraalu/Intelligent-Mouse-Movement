@@ -34,8 +34,14 @@
     ]]></CustomAction>
 
     <InstallExecuteSequence>
+        <!--
+            REMOVE="ALL" fires on both full uninstall and the remove phase
+            of an in-place upgrade.  Adding NOT UPGRADINGPRODUCTCODE
+            restricts the action to full uninstall only, so the autostart
+            entry is preserved when the user upgrades to a new version.
+        -->
         <Custom Action="RemoveAutostartKey"
-                Before="InstallInitialize">REMOVE="ALL"</Custom>
+                Before="InstallInitialize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
     </InstallExecuteSequence>
 
 </Include>
