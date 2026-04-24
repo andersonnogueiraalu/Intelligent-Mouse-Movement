@@ -78,6 +78,13 @@ behavior:
   auto_start: true
   # Show a tray balloon/toast whenever the service flips between Active and Paused.
   notify_on_state_change: true
+  # Customize the text shown in the auto-pause / auto-resume tray notification.
+  # Useful for non-English locales or branded copy. Any key you omit falls back
+  # to the built-in English default shown below.
+  # notifications:
+  #   title: "Intelligent Mouse Service"
+  #   paused_body: "Paused — user activity detected."
+  #   active_body: "Resumed — no recent user activity."
   # Force-enable autostart on boot by writing the HKCU\...\Run entry
   # (Windows only). Acts as a one-way "ensure on" switch — useful for fleet
   # provisioning. Setting this to `false` does NOT disable autostart; the

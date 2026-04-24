@@ -186,7 +186,19 @@ public final class ConfigLoader {
                 asBool(map.get("pause_on_user_input"), defaults.pauseOnUserInput()),
                 asBool(map.get("auto_start"), defaults.autoStart()),
                 asBool(map.get("notify_on_state_change"), defaults.notifyOnStateChange()),
-                asBool(map.get("start_with_windows"), defaults.startWithWindows())
+                asBool(map.get("start_with_windows"), defaults.startWithWindows()),
+                parseNotifications(asMap(map.get("notifications")), defaults.notifications())
+        );
+    }
+
+    private static BehaviorConfig.NotificationMessages parseNotifications(
+            Map<String, Object> map,
+            BehaviorConfig.NotificationMessages defaults) {
+        if (map == null) return defaults;
+        return new BehaviorConfig.NotificationMessages(
+                asString(map.get("title"), defaults.title()),
+                asString(map.get("paused_body"), defaults.pausedBody()),
+                asString(map.get("active_body"), defaults.activeBody())
         );
     }
 

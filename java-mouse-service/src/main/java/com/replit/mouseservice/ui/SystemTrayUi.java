@@ -1,6 +1,7 @@
 package com.replit.mouseservice.ui;
 
 import com.replit.mouseservice.MouseMovementService;
+import com.replit.mouseservice.config.BehaviorConfig;
 import com.replit.mouseservice.state.ServiceState;
 import com.replit.mouseservice.state.ServiceStateManager;
 import org.slf4j.Logger;
@@ -50,6 +51,7 @@ public final class SystemTrayUi {
     private final AutostartManager autostartManager;
     private final Timer refreshTimer;
     private final boolean notifyOnStateChange;
+    private final BehaviorConfig.NotificationMessages notificationMessages;
     private final ServiceStateManager.StateChangeListener stateListener;
 
     private SystemTrayUi(MouseMovementService service,
@@ -60,7 +62,8 @@ public final class SystemTrayUi {
                          MenuItem pauseResumeItem,
                          CheckboxMenuItem autostartItem,
                          AutostartManager autostartManager,
-                         boolean notifyOnStateChange) {
+                         boolean notifyOnStateChange,
+                         BehaviorConfig.NotificationMessages notificationMessages) {
         this.service = service;
         this.logFile = logFile;
         this.quitAction = quitAction;
@@ -70,6 +73,7 @@ public final class SystemTrayUi {
         this.autostartItem = autostartItem;
         this.autostartManager = autostartManager;
         this.notifyOnStateChange = notifyOnStateChange;
+        this.notificationMessages = notificationMessages;
 
         this.refreshTimer = new Timer(TOOLTIP_REFRESH_MS, e -> refresh());
         this.refreshTimer.setRepeats(true);
@@ -86,17 +90,20 @@ public final class SystemTrayUi {
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction) {
-        return install(service, logFile, quitAction, true);
+        return install(service, logFile, quitAction, true,
+                BehaviorConfig.NotificationMessages.defaults());
     }
 
     /**
      * Try to install a tray icon, controlling whether transition notifications
-     * (Active &lt;-&gt; Paused balloons/toasts) are shown.
+     * (Active &lt;-&gt; Paused balloons/toasts) are shown and what text those
+     * notifications display.
      */
     public static Optional<SystemTrayUi> install(MouseMovementService service,
                                                  File logFile,
                                                  Runnable quitAction,
-                                                 boolean notifyOnStateChange) {
+                                                 boolean notifyOnStateChange,
+                                                 BehaviorConfig.NotificationMessages messages) {
         if (GraphicsEnvironmentChecker.isHeadless()) {
             log.info("Headless JVM detected — skipping system tray UI.");
             return Optional.empty();
@@ -130,7 +137,8 @@ public final class SystemTrayUi {
 
         SystemTrayUi ui = new SystemTrayUi(
                 service, logFile, quitAction, tray, trayIcon,
-                pauseResume, startWithWindows, autostart, notifyOnStateChange);
+                pauseResume, startWithWindows, autostart, notifyOnStateChange,
+                messages == null ? BehaviorConfig.NotificationMessages.defaults() : messages);
 
         pauseResume.addActionListener(e -> ui.togglePauseResume());
         openLog.addActionListener(e -> ui.openLogFile());
@@ -174,12 +182,12 @@ public final class SystemTrayUi {
         }
         switch (next) {
             case PAUSED -> trayIcon.displayMessage(
-                    APP_NAME,
-                    "Paused — user activity detected.",
+                    notificationMessages.title(),
+                    notificationMessages.pausedBody(),
                     TrayIcon.MessageType.INFO);
             case ACTIVE -> trayIcon.displayMessage(
-                    APP_NAME,
-                    "Resumed — no recent user activity.",
+                    notificationMessages.title(),
+                    notificationMessages.activeBody(),
                     TrayIcon.MessageType.INFO);
             default -> { /* unreachable given the guard above */ }
         }

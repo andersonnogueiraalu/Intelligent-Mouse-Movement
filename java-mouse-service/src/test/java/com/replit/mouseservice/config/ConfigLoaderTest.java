@@ -104,6 +104,50 @@ class ConfigLoaderTest {
     }
 
     @Test
+    void parsesNotificationMessages() {
+        String yaml = """
+                behavior:
+                  notifications:
+                    title: "Mausdienst"
+                    paused_body: "Pausiert."
+                    active_body: "Wieder aktiv."
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        BehaviorConfig.NotificationMessages msgs = config.behavior().notifications();
+        assertEquals("Mausdienst", msgs.title());
+        assertEquals("Pausiert.", msgs.pausedBody());
+        assertEquals("Wieder aktiv.", msgs.activeBody());
+    }
+
+    @Test
+    void partialNotificationOverrideKeepsDefaultsForOtherKeys() {
+        String yaml = """
+                behavior:
+                  notifications:
+                    paused_body: "Idle now."
+                """;
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        BehaviorConfig.NotificationMessages msgs = config.behavior().notifications();
+        assertEquals(BehaviorConfig.NotificationMessages.DEFAULT_TITLE, msgs.title());
+        assertEquals("Idle now.", msgs.pausedBody());
+        assertEquals(BehaviorConfig.NotificationMessages.DEFAULT_ACTIVE_BODY, msgs.activeBody());
+    }
+
+    @Test
+    void notificationsOmittedFallsBackToDefaults() {
+        String yaml = "behavior:\n  notify_on_state_change: true\n";
+        AppConfig config = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+        assertEquals(BehaviorConfig.NotificationMessages.defaults(),
+                config.behavior().notifications());
+    }
+
+    @Test
     void emptyDocumentFallsBackToDefaults() {
         AppConfig config = ConfigLoader.parse(
                 new ByteArrayInputStream("".getBytes(StandardCharsets.UTF_8)));
