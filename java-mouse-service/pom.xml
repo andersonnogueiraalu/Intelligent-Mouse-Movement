@@ -26,6 +26,39 @@
         <snakeyaml.version>2.2</snakeyaml.version>
         <jnativehook.version>2.2.2</jnativehook.version>
         <junit.version>5.10.2</junit.version>
+
+        <!--
+            jpackage application name — kept as a property so both the
+            jpackage <name> element and the jsign <file> path reference
+            the same value rather than duplicating a magic string.
+        -->
+        <jpackage.app.name>IntelligentMouseService</jpackage.app.name>
+
+        <!--
+            Code-signing for the Windows MSI (Authenticode via jsign).
+
+            By default signing is SKIPPED so that regular developer
+            builds and CI runs that lack a certificate continue to
+            work without any changes.
+
+            To produce a signed installer, set the three environment
+            variables below and pass -Dcodesign.skip=false on the
+            Maven command line:
+
+              CODESIGN_PFX          Absolute path to the .pfx/.p12 file
+              CODESIGN_PFX_PASSWORD Password protecting the PFX file
+              CODESIGN_ALIAS        (optional) Certificate alias inside
+                                    the PFX; auto-detected when omitted
+
+            The timestamp URL defaults to DigiCert's RFC-3161 server.
+            Override with -Dcodesign.tsa.url=<url> if you have a
+            preferred TSA (e.g. Sectigo: http://timestamp.sectigo.com).
+        -->
+        <codesign.skip>true</codesign.skip>
+        <codesign.pfx>${env.CODESIGN_PFX}</codesign.pfx>
+        <codesign.pfx.password>${env.CODESIGN_PFX_PASSWORD}</codesign.pfx.password>
+        <codesign.alias>${env.CODESIGN_ALIAS}</codesign.alias>
+        <codesign.tsa.url>http://timestamp.digicert.com</codesign.tsa.url>
     </properties>
 
     <dependencies>
@@ -192,7 +225,7 @@
                                     <goal>jpackage</goal>
                                 </goals>
                                 <configuration>
-                                    <name>IntelligentMouseService</name>
+                                    <name>${jpackage.app.name}</name>
                                     <appVersion>${project.version}</appVersion>
                                     <vendor>Replit</vendor>
                                     <description>${project.description}</description>
@@ -219,6 +252,82 @@
                                     <winShortcutPrompt>true</winShortcutPrompt>
                                     <!-- Stable upgrade GUID so MSI upgrades don't duplicate. -->
                                     <winUpgradeUuid>4f3c0f8a-3b8b-4d67-9b6e-9a3f1b7c1c10</winUpgradeUuid>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <!--
+                        Authenticode-sign the produced MSI so that Windows
+                        SmartScreen recognises the publisher and does not show
+                        the "Windows protected your PC" warning.
+
+                        jsign is a pure-Java Authenticode implementation that
+                        runs on any OS (no Windows SDK / signtool.exe needed),
+                        making it suitable for Linux/Mac CI pipelines that
+                        cross-build the installer.
+
+                        Binding is phase=package so it executes immediately
+                        after jpackage (same phase, later declaration order).
+
+                        Signing is SKIPPED by default — see the codesign.*
+                        properties at the top of this file for the opt-in
+                        command and the required environment variables.
+                    -->
+                    <plugin>
+                        <groupId>net.jsign</groupId>
+                        <artifactId>jsign-maven-plugin</artifactId>
+                        <version>7.0</version>
+                        <executions>
+                            <execution>
+                                <id>sign-msi</id>
+                                <phase>package</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <skip>${codesign.skip}</skip>
+
+                                    <!--
+                                        jpackage names the MSI:
+                                        <appName>-<appVersion>.msi
+                                        Both parts are the same properties
+                                        used to configure jpackage above.
+                                    -->
+                                    <file>${project.build.directory}/installer/${jpackage.app.name}-${project.version}.msi</file>
+
+                                    <!--
+                                        Certificate supplied as a PKCS #12
+                                        (.pfx / .p12) file.  Path and password
+                                        are read from env vars set before the
+                                        build — no secrets in source control.
+                                    -->
+                                    <keystore>${codesign.pfx}</keystore>
+                                    <keystoreType>PKCS12</keystoreType>
+                                    <keystorePassword>${codesign.pfx.password}</keystorePassword>
+
+                                    <!--
+                                        Alias is optional for a PFX containing
+                                        exactly one certificate; set
+                                        CODESIGN_ALIAS when the file has
+                                        multiple entries.
+                                    -->
+                                    <alias>${codesign.alias}</alias>
+
+                                    <!--
+                                        RFC-3161 counter-signature from a
+                                        trusted TSA so the signature stays
+                                        valid after the certificate expires.
+                                        Defaults to DigiCert; override with
+                                        -Dcodesign.tsa.url=<url>.
+                                    -->
+                                    <tsaurl>${codesign.tsa.url}</tsaurl>
+
+                                    <!--
+                                        Human-readable program name embedded in
+                                        the signature and shown by SmartScreen.
+                                    -->
+                                    <name>${project.name}</name>
                                 </configuration>
                             </execution>
                         </executions>

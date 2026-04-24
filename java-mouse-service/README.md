@@ -307,6 +307,94 @@ The installer:
 - Cleanly uninstalls via *Settings → Apps → Installed apps*, removing
   the install directory, the tray icon, and the Start-menu entry.
 
+### Code signing (removing SmartScreen warnings)
+
+Without a code-signing certificate Windows SmartScreen will show a
+*"Windows protected your PC — Unknown publisher"* warning when users
+double-click the downloaded MSI. Signing the installer with an
+Authenticode certificate makes that warning go away.
+
+#### Getting a certificate
+
+| Use-case | Recommended option |
+|---|---|
+| Public / commercial release | [DigiCert](https://www.digicert.com/signing/code-signing-certificates), [Sectigo](https://sectigo.com/ssl-certificates-tls/code-signing), or [GlobalSign](https://www.globalsign.com/en/code-signing-certificate) OV or EV code-signing certificate (~$300–$500/yr) |
+| Internal / enterprise deployment | An OV certificate issued by your organisation's internal CA |
+| Local testing (no SmartScreen trust) | A self-signed certificate created with `New-SelfSignedCertificate` in PowerShell; useful to confirm the signing pipeline works before spending money on a CA-issued cert |
+
+The CA issues a **PFX (PKCS #12) file** containing your private key and
+the certificate chain. Store it in a safe location such as a secrets
+manager or a CI/CD variable — **never commit it to the repository**.
+
+#### Running a signed build
+
+The `windows-installer` Maven profile uses
+[jsign](https://ebourg.github.io/jsign/) — a pure-Java Authenticode
+implementation — so signing works on any OS without requiring the
+Windows SDK or `signtool.exe`.
+
+Set three environment variables before building:
+
+```powershell
+# PowerShell (Windows build machine or CI)
+$env:CODESIGN_PFX          = "C:\certs\my-certificate.pfx"
+$env:CODESIGN_PFX_PASSWORD = "pfx-password-here"
+# CODESIGN_ALIAS is optional; only needed if the PFX contains
+# more than one certificate entry.
+$env:CODESIGN_ALIAS        = ""
+```
+
+```bash
+# Bash (Linux/macOS CI runner)
+export CODESIGN_PFX=/opt/secrets/my-certificate.pfx
+export CODESIGN_PFX_PASSWORD=pfx-password-here
+```
+
+Then build with the `-Dcodesign.skip=false` flag:
+
+```powershell
+mvn -Pwindows-installer -Dcodesign.skip=false clean package
+```
+
+The MSI is signed immediately after jpackage produces it. The signature
+includes an RFC-3161 counter-signature from DigiCert's timestamp
+authority by default, which means the installer remains trusted even
+after your certificate expires.
+
+To use a different timestamp authority (e.g. Sectigo):
+
+```powershell
+mvn -Pwindows-installer -Dcodesign.skip=false `
+    -Dcodesign.tsa.url=http://timestamp.sectigo.com `
+    clean package
+```
+
+#### Verifying the signature
+
+After a signed build, confirm the MSI is properly signed:
+
+```powershell
+# Built-in Windows signature check
+Get-AuthenticodeSignature `
+    target\installer\IntelligentMouseService-1.0.0.msi | Format-List
+
+# Or with signtool (Windows SDK)
+signtool verify /pa /v `
+    target\installer\IntelligentMouseService-1.0.0.msi
+```
+
+Both should report `Status: Valid` and show your certificate's
+*Subject* / *Thumbprint* fields.
+
+#### Unsigned builds
+
+Omitting `-Dcodesign.skip=false` (or passing `-Dcodesign.skip=true`)
+skips the signing step entirely. The resulting MSI is fully functional
+but will trigger SmartScreen on first run. This is the default for
+everyday developer builds.
+
+---
+
 ### Start with Windows (autostart)
 
 Autostart is intentionally **opt-in** rather than forced on at install
