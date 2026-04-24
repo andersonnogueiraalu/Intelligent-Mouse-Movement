@@ -87,6 +87,25 @@ class RandomSmallMovementStrategyTest {
     }
 
     @Test
+    void invertedRadiusBoundsAreNormalisedWithoutThrowing() {
+        // radiusMin > radiusMax — constructor must swap them, not throw.
+        RandomSmallConfig bad = new RandomSmallConfig(20, 5, 3, 0L, 0L, 0L);
+        NullMouseController controller = new NullMouseController(new Point(0, 0));
+        // Must not throw (ThreadLocalRandom.nextInt throws on inverted bounds).
+        new RandomSmallMovementStrategy(controller, bad).execute();
+    }
+
+    @Test
+    void zeroHopCountNormalisedToOne() {
+        RandomSmallConfig bad = new RandomSmallConfig(5, 10, 0, 0L, 0L, 0L);
+        NullMouseController controller = new NullMouseController(new Point(0, 0));
+        // hop_count=0 would cause loops that never execute; normalise to 1.
+        new RandomSmallMovementStrategy(controller, bad).execute();
+        // With hop_count normalised to 1: 1 outbound + 1 inbound (step=0) + 1 snap = 3 moves
+        assertEquals(3, controller.recordedMoves().size());
+    }
+
+    @Test
     void nameIsStable() {
         assertEquals("random-small",
                 new RandomSmallMovementStrategy(new NullMouseController()).name());

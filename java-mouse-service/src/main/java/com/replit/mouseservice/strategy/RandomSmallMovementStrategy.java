@@ -34,14 +34,35 @@ public final class RandomSmallMovementStrategy implements MovementStrategy {
     }
 
     /**
-     * Full constructor.
+     * Full constructor. Defensively normalises invalid ranges so a misconfigured
+     * YAML file cannot cause a runtime exception inside
+     * {@link java.util.concurrent.ThreadLocalRandom}.
      *
      * @param controller mouse-action provider
      * @param config     tunable knobs; {@code null} falls back to defaults
      */
     public RandomSmallMovementStrategy(MouseController controller, RandomSmallConfig config) {
         this.controller = controller;
-        this.config = config == null ? RandomSmallConfig.defaults() : config;
+        this.config = normalise(config == null ? RandomSmallConfig.defaults() : config);
+    }
+
+    /** Swap inverted bounds and clamp values that must be positive. */
+    private static RandomSmallConfig normalise(RandomSmallConfig c) {
+        int rMin = Math.max(1, Math.min(c.radiusMinPx(), c.radiusMaxPx()));
+        int rMax = Math.max(1, Math.max(c.radiusMinPx(), c.radiusMaxPx()));
+        int hops = Math.max(1, c.hopCount());
+        long pMin = Math.max(0L, Math.min(c.hopPauseMinMs(), c.hopPauseMaxMs()));
+        long pMax = Math.max(0L, Math.max(c.hopPauseMinMs(), c.hopPauseMaxMs()));
+        long hold = Math.max(0L, c.holdMs());
+        if (rMin != c.radiusMinPx() || rMax != c.radiusMaxPx()
+                || hops != c.hopCount()
+                || pMin != c.hopPauseMinMs() || pMax != c.hopPauseMaxMs()
+                || hold != c.holdMs()) {
+            log.warn("RandomSmallConfig contained invalid values — normalised to "
+                    + "radius=[{},{}], hops={}, hopPause=[{},{}], hold={}",
+                    rMin, rMax, hops, pMin, pMax, hold);
+        }
+        return new RandomSmallConfig(rMin, rMax, hops, pMin, pMax, hold);
     }
 
     @Override
