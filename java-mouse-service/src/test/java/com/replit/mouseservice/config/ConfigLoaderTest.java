@@ -1471,6 +1471,78 @@ class ConfigLoaderTest {
         }
     }
 
+    @Test
+    void namelessMixEntryWithBadRandomSmallPresetStillWarns() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - weight: 1
+                          random_small:
+                            preset: "ghostpreset"
+                        - name: "human-curve"
+                          weight: 2
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Nameless entry must be excluded from the mix list");
+            assertEquals("human-curve", config.movement().mix().get(0).name());
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("ghostpreset")),
+                    "WARN for bad random_small preset must be emitted even when 'name' is absent; got: "
+                            + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("mix[0]")),
+                    "WARN must identify the mix entry index; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void namelessMixEntryWithBadHumanCurvePresetStillWarns() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - weight: 3
+                          human_curve:
+                            preset: "phantompreset"
+                        - name: "random-small"
+                          weight: 1
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Nameless entry must be excluded from the mix list");
+            assertEquals("random-small", config.movement().mix().get(0).name());
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("phantompreset")),
+                    "WARN for bad human_curve preset must be emitted even when 'name' is absent; got: "
+                            + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("mix[0]")),
+                    "WARN must identify the mix entry index; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
     // ---- helpers ----
 
     private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {
