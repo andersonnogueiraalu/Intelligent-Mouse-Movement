@@ -149,7 +149,7 @@ public final class MovementScheduler {
                 return; // reschedule with checkIntervalMs so Resume is noticed promptly
             }
             if (pauseOnUserInput && !activityDetector.isUserIdle()) {
-                log.info("user active — skipping (idle for {} ms, threshold {} ms).",
+                log.debug("user active — skipping (idle for {} ms, threshold {} ms).",
                         activityDetector.currentIdleMs(),
                         activityDetector.inactivityThresholdMs());
                 return; // reschedule with checkIntervalMs for fast idle detection
