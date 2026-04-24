@@ -102,8 +102,8 @@ public final class ConfigLoader {
                 interval,
                 asString(map.get("intensity"), defaults.intensity()),
                 parseMix(map.get("mix")),
-                parseHumanCurve(asMap(map.get("human_curve")), defaults.humanCurve()),
-                parseRandomSmall(asMap(map.get("random_small")), defaults.randomSmall())
+                parseHumanCurve(asMap(map.get("human_curve")), defaults.humanCurve(), "movement.human_curve"),
+                parseRandomSmall(asMap(map.get("random_small")), defaults.randomSmall(), "movement.random_small")
         );
     }
 
@@ -140,7 +140,8 @@ public final class ConfigLoader {
      */
     private static MovementConfig.HumanCurveConfig parseHumanCurve(
             Map<String, Object> map,
-            MovementConfig.HumanCurveConfig defaults) {
+            MovementConfig.HumanCurveConfig defaults,
+            String context) {
         if (map == null) return defaults;
 
         // Resolve preset — its values become the per-field fallback so that
@@ -154,7 +155,8 @@ public final class ConfigLoader {
                 base = preset.config();
                 log.debug("human_curve preset '{}' applied as base configuration.", presetName);
             } else {
-                log.warn("Unknown human_curve preset '{}' — falling back to defaults. Valid values: {}.",
+                log.warn("[{}] Unknown human_curve preset '{}' — falling back to defaults. Valid values: {}.",
+                        context,
                         presetName,
                         java.util.Arrays.stream(MovementConfig.HumanCurvePreset.values())
                                 .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
@@ -239,7 +241,8 @@ public final class ConfigLoader {
      */
     private static MovementConfig.RandomSmallConfig parseRandomSmall(
             Map<String, Object> map,
-            MovementConfig.RandomSmallConfig defaults) {
+            MovementConfig.RandomSmallConfig defaults,
+            String context) {
         if (map == null) return defaults;
 
         // Resolve preset — its values become the per-field fallback so that
@@ -254,7 +257,8 @@ public final class ConfigLoader {
                 log.info("random_small preset '{}' active.",
                         preset.name().toLowerCase(java.util.Locale.ROOT));
             } else {
-                log.warn("Unknown random_small preset '{}' — falling back to defaults. Valid values: {}.",
+                log.warn("[{}] Unknown random_small preset '{}' — falling back to defaults. Valid values: {}.",
+                        context,
                         presetName,
                         java.util.Arrays.stream(MovementConfig.RandomSmallPreset.values())
                                 .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
@@ -322,7 +326,8 @@ public final class ConfigLoader {
     private static List<MovementConfig.WeightedStrategy> parseMix(Object value) {
         if (!(value instanceof List<?> raw)) return List.of();
         List<MovementConfig.WeightedStrategy> out = new ArrayList<>(raw.size());
-        for (Object item : raw) {
+        for (int i = 0; i < raw.size(); i++) {
+            Object item = raw.get(i);
             if (!(item instanceof Map<?, ?> m)) {
                 log.warn("Ignoring malformed 'mix' entry (expected mapping): {}", item);
                 continue;
@@ -339,9 +344,49 @@ public final class ConfigLoader {
                         + "weight must be > 0.", name.trim(), weight);
                 continue;
             }
+            // Check only the preset name in any nested child strategy blocks so
+            // that misspelled presets surface a WARN that identifies this mix
+            // entry. Full structural validation is intentionally skipped here
+            // to avoid throwing ConfigValidationException for numeric-range
+            // issues inside mix entries.
+            String entryContext = "mix[" + i + "]";
+            warnIfUnknownRandomSmallPreset(asMap(entry.get("random_small")),
+                    entryContext + ".random_small");
+            warnIfUnknownHumanCurvePreset(asMap(entry.get("human_curve")),
+                    entryContext + ".human_curve");
             out.add(new MovementConfig.WeightedStrategy(name.trim(), weight));
         }
         return out;
+    }
+
+    /** Emits a WARN when the {@code preset} key inside a {@code random_small} map is unrecognised. */
+    private static void warnIfUnknownRandomSmallPreset(Map<String, Object> map, String context) {
+        if (map == null) return;
+        String presetName = asString(map.get("preset"), null);
+        if (presetName == null) return;
+        if (MovementConfig.RandomSmallPreset.fromName(presetName) == null) {
+            log.warn("[{}] Unknown random_small preset '{}' — falling back to defaults. Valid values: {}.",
+                    context,
+                    presetName,
+                    java.util.Arrays.stream(MovementConfig.RandomSmallPreset.values())
+                            .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
+                            .collect(java.util.stream.Collectors.joining(", ")));
+        }
+    }
+
+    /** Emits a WARN when the {@code preset} key inside a {@code human_curve} map is unrecognised. */
+    private static void warnIfUnknownHumanCurvePreset(Map<String, Object> map, String context) {
+        if (map == null) return;
+        String presetName = asString(map.get("preset"), null);
+        if (presetName == null) return;
+        if (MovementConfig.HumanCurvePreset.fromName(presetName) == null) {
+            log.warn("[{}] Unknown human_curve preset '{}' — falling back to defaults. Valid values: {}.",
+                    context,
+                    presetName,
+                    java.util.Arrays.stream(MovementConfig.HumanCurvePreset.values())
+                            .map(p -> p.name().toLowerCase(java.util.Locale.ROOT))
+                            .collect(java.util.stream.Collectors.joining(", ")));
+        }
     }
 
     private static DetectionConfig parseDetection(Map<String, Object> map) {

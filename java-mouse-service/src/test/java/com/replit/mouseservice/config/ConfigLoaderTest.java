@@ -1319,6 +1319,76 @@ class ConfigLoaderTest {
         assertEquals(1.0, config.movement().mix().get(1).weight());
     }
 
+    // ---- mix-mode preset validation tests ----
+
+    @Test
+    void mixEntryWithBadRandomSmallPresetProducesWarnWithMixIndex() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - name: "random-small"
+                          weight: 1
+                          random_small:
+                            preset: "doesnotexist"
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(1, config.movement().mix().size(),
+                    "Entry with bad preset should still be accepted into the mix list");
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("doesnotexist")),
+                    "WARN must include the unrecognised preset name; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("mix[0]")),
+                    "WARN must identify the mix entry index; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
+    @Test
+    void mixEntryWithBadHumanCurvePresetProducesWarnWithMixIndex() {
+        ListAppender<ILoggingEvent> appender = attachLogAppender(ConfigLoader.class);
+        try {
+            String yaml = """
+                    movement:
+                      strategy: "mixed"
+                      mix:
+                        - name: "human-curve"
+                          weight: 2
+                          human_curve:
+                            preset: "nope"
+                        - name: "random-small"
+                          weight: 1
+                    """;
+            AppConfig config = ConfigLoader.parse(
+                    new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)));
+
+            assertEquals(2, config.movement().mix().size(),
+                    "Both entries should still appear in the mix list");
+
+            List<String> warnMessages = appender.list.stream()
+                    .filter(e -> e.getLevel() == Level.WARN)
+                    .map(ILoggingEvent::getFormattedMessage)
+                    .toList();
+
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("nope")),
+                    "WARN must include the unrecognised preset name; got: " + warnMessages);
+            assertTrue(warnMessages.stream().anyMatch(m -> m.contains("mix[0]")),
+                    "WARN must identify the mix entry index; got: " + warnMessages);
+        } finally {
+            detachLogAppender(ConfigLoader.class, appender);
+        }
+    }
+
     // ---- helpers ----
 
     private static ListAppender<ILoggingEvent> attachLogAppender(Class<?> loggerClass) {
