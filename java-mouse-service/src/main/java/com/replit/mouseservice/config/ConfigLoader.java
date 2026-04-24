@@ -105,7 +105,8 @@ public final class ConfigLoader {
                 interval,
                 asString(map.get("intensity"), defaults.intensity()),
                 parseMix(map.get("mix")),
-                parseHumanCurve(asMap(map.get("human_curve")), defaults.humanCurve())
+                parseHumanCurve(asMap(map.get("human_curve")), defaults.humanCurve()),
+                parseRandomSmall(asMap(map.get("random_small")), defaults.randomSmall())
         );
     }
 
@@ -162,6 +163,31 @@ public final class ConfigLoader {
 
         return new MovementConfig.HumanCurveConfig(
                 radiusMin, radiusMax, stepMin, stepMax, dwellMin, dwellMax, curvature);
+    }
+
+    private static MovementConfig.RandomSmallConfig parseRandomSmall(
+            Map<String, Object> map,
+            MovementConfig.RandomSmallConfig defaults) {
+        if (map == null) return defaults;
+
+        Map<String, Object> radius = asMap(map.get("radius"));
+        int radiusMin = radius == null ? defaults.radiusMinPx()
+                : (int) asLong(radius.get("min"), defaults.radiusMinPx());
+        int radiusMax = radius == null ? defaults.radiusMaxPx()
+                : (int) asLong(radius.get("max"), defaults.radiusMaxPx());
+
+        int hopCount = (int) asLong(map.get("hop_count"), defaults.hopCount());
+
+        Map<String, Object> hopPause = asMap(map.get("hop_pause_ms"));
+        long hopPauseMin = hopPause == null ? defaults.hopPauseMinMs()
+                : asLong(hopPause.get("min"), defaults.hopPauseMinMs());
+        long hopPauseMax = hopPause == null ? defaults.hopPauseMaxMs()
+                : asLong(hopPause.get("max"), defaults.hopPauseMaxMs());
+
+        long holdMs = asLong(map.get("hold_ms"), defaults.holdMs());
+
+        return new MovementConfig.RandomSmallConfig(
+                radiusMin, radiusMax, hopCount, hopPauseMin, hopPauseMax, holdMs);
     }
 
     @SuppressWarnings("unchecked")

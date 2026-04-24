@@ -21,11 +21,13 @@ public record MovementConfig(
         IntervalConfig interval,
         String intensity,
         List<WeightedStrategy> mix,
-        HumanCurveConfig humanCurve
+        HumanCurveConfig humanCurve,
+        RandomSmallConfig randomSmall
 ) {
     public MovementConfig {
         mix = mix == null ? List.of() : List.copyOf(mix);
         humanCurve = humanCurve == null ? HumanCurveConfig.defaults() : humanCurve;
+        randomSmall = randomSmall == null ? RandomSmallConfig.defaults() : randomSmall;
     }
 
     public static MovementConfig defaults() {
@@ -34,7 +36,8 @@ public record MovementConfig(
                 IntervalConfig.defaults(),
                 "subtle",
                 List.of(),
-                HumanCurveConfig.defaults()
+                HumanCurveConfig.defaults(),
+                RandomSmallConfig.defaults()
         );
     }
 
@@ -50,6 +53,35 @@ public record MovementConfig(
      * (e.g. {@code 1, 2, 1} or {@code 0.25, 0.5, 0.25} are equivalent).
      */
     public record WeightedStrategy(String name, double weight) {
+    }
+
+    /**
+     * Tunable knobs for the {@code random-small} strategy.
+     *
+     * <ul>
+     *     <li>{@code radiusMinPx} / {@code radiusMaxPx} — bounds (px) on the
+     *         random hop distance from the resting cursor position.</li>
+     *     <li>{@code hopCount} — number of incremental steps taken both
+     *         outbound and inbound per cycle. Higher values produce smoother,
+     *         slower motion.</li>
+     *     <li>{@code hopPauseMinMs} / {@code hopPauseMaxMs} — bounds (ms)
+     *         on the randomised pause between each step. Smaller values
+     *         produce a faster sweep.</li>
+     *     <li>{@code holdMs} — pause (ms) at the apex before returning to
+     *         origin.</li>
+     * </ul>
+     */
+    public record RandomSmallConfig(
+            int radiusMinPx,
+            int radiusMaxPx,
+            int hopCount,
+            long hopPauseMinMs,
+            long hopPauseMaxMs,
+            long holdMs
+    ) {
+        public static RandomSmallConfig defaults() {
+            return new RandomSmallConfig(5, 10, 3, 20L, 20L, 150L);
+        }
     }
 
     /**

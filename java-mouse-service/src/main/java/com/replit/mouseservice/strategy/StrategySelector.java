@@ -34,7 +34,8 @@ public final class StrategySelector {
         String name = config.strategy() == null ? "" : config.strategy().trim().toLowerCase();
         MovementStrategy strategy = switch (name) {
             case MicroJitterStrategy.NAME -> new MicroJitterStrategy(controller);
-            case RandomSmallMovementStrategy.NAME -> new RandomSmallMovementStrategy(controller);
+            case RandomSmallMovementStrategy.NAME ->
+                    new RandomSmallMovementStrategy(controller, config.randomSmall());
             case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller, config.humanCurve());
             case MixedStrategy.NAME -> buildMixed(controller);
             default -> {
@@ -55,7 +56,8 @@ public final class StrategySelector {
             log.info("strategy='mixed' with no 'mix' list — defaulting to equal weights "
                     + "across micro-jitter, random-small, and human-curve.");
             entries.add(new MixedStrategy.Entry(new MicroJitterStrategy(controller), 1.0));
-            entries.add(new MixedStrategy.Entry(new RandomSmallMovementStrategy(controller), 1.0));
+            entries.add(new MixedStrategy.Entry(
+                    new RandomSmallMovementStrategy(controller, config.randomSmall()), 1.0));
             entries.add(new MixedStrategy.Entry(new HumanCurveStrategy(controller, config.humanCurve()), 1.0));
         } else {
             for (MovementConfig.WeightedStrategy w : mix) {
@@ -87,7 +89,8 @@ public final class StrategySelector {
     private MovementStrategy buildLeaf(String name, MouseController controller) {
         return switch (name.trim().toLowerCase()) {
             case MicroJitterStrategy.NAME -> new MicroJitterStrategy(controller);
-            case RandomSmallMovementStrategy.NAME -> new RandomSmallMovementStrategy(controller);
+            case RandomSmallMovementStrategy.NAME ->
+                    new RandomSmallMovementStrategy(controller, config.randomSmall());
             case HumanCurveStrategy.NAME -> new HumanCurveStrategy(controller, config.humanCurve());
             // 'mixed' inside 'mix' would be nonsensical recursion — reject it.
             default -> null;

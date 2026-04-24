@@ -230,6 +230,66 @@ class ConfigLoaderTest {
                 config.movement().humanCurve());
     }
 
+    // ---- random_small config tests ----
+
+    @Test
+    void parsesRandomSmallBlock() {
+        String yaml = """
+                movement:
+                  strategy: "random-small"
+                  random_small:
+                    radius:
+                      min: 8
+                      max: 20
+                    hop_count: 5
+                    hop_pause_ms:
+                      min: 10
+                      max: 30
+                    hold_ms: 200
+                """;
+        MovementConfig.RandomSmallConfig rs = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().randomSmall();
+
+        assertEquals(8,    rs.radiusMinPx());
+        assertEquals(20,   rs.radiusMaxPx());
+        assertEquals(5,    rs.hopCount());
+        assertEquals(10L,  rs.hopPauseMinMs());
+        assertEquals(30L,  rs.hopPauseMaxMs());
+        assertEquals(200L, rs.holdMs());
+    }
+
+    @Test
+    void randomSmallOmittedFallsBackToDefaults() {
+        String yaml = "movement:\n  strategy: \"random-small\"\n";
+        MovementConfig.RandomSmallConfig rs = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().randomSmall();
+
+        assertEquals(MovementConfig.RandomSmallConfig.defaults(), rs);
+    }
+
+    @Test
+    void randomSmallPartialBlockMergesWithDefaults() {
+        String yaml = """
+                movement:
+                  random_small:
+                    radius:
+                      min: 3
+                      max: 7
+                """;
+        MovementConfig.RandomSmallConfig rs = ConfigLoader.parse(
+                new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                .movement().randomSmall();
+
+        // Explicit radius keys win.
+        assertEquals(3, rs.radiusMinPx());
+        assertEquals(7, rs.radiusMaxPx());
+        // Omitted keys fall back to defaults.
+        assertEquals(MovementConfig.RandomSmallConfig.defaults().hopCount(), rs.hopCount());
+        assertEquals(MovementConfig.RandomSmallConfig.defaults().holdMs(), rs.holdMs());
+    }
+
     // ---- human_curve preset tests ----
 
     @Test

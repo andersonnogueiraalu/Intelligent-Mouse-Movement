@@ -87,6 +87,13 @@ movement:
     min: 40000                      # ms — earliest next move
     max: 90000                      # ms — latest next move
   intensity: "subtle"               # subtle | moderate | visible
+  # Tunables for the "random-small" strategy. Optional — omit any subkey to
+  # keep the default. Ranges are inclusive; a value is randomised per cycle.
+  random_small:
+    radius: { min: 5, max: 10 }         # px — outbound distance from rest
+    hop_count: 3                        # steps on the outbound (and return) leg
+    hop_pause_ms: { min: 20, max: 20 }  # ms between hops (equal min/max → fixed)
+    hold_ms: 150                        # ms paused at the apex before returning
   # Tunables for the "human-curve" strategy. Optional — omit any subkey to
   # keep the default. Ranges are inclusive; a value is randomised per cycle.
   human_curve:
@@ -163,6 +170,40 @@ If you notice the service flips to `PAUSED` immediately after every move
 (common on remote desktops, virtual machines, or laggy displays), bump
 `simulated_movement_grace_ms` to `1000`–`1500`. On snappy local hardware
 you can drop it to `250` for tighter responsiveness to genuine input.
+
+### Tuning the random-small look
+
+The `random-small` strategy reads `movement.random_small` for its motion
+shape. All sub-keys are optional — omit any to keep the default.
+
+| Key                    | Default | What it controls |
+| ---------------------- | ------- | ---------------- |
+| `radius.min`           | `5`     | Minimum px the cursor steps away from the rest point each cycle. |
+| `radius.max`           | `10`    | Maximum px — actual distance is chosen at random in `[min, max]`. |
+| `hop_count`            | `3`     | Number of intermediate steps on the outbound leg (and the same number on return). Higher values make the motion smoother but slower. |
+| `hop_pause_ms.min`     | `20`    | Lower bound (ms) for the delay between each individual hop. |
+| `hop_pause_ms.max`     | `20`    | Upper bound — set equal to `min` for a fixed pause. |
+| `hold_ms`              | `150`   | How long (ms) the cursor dwells at the apex before returning. |
+
+**Example — bigger, more deliberate nudge:**
+
+```yaml
+movement:
+  strategy: "random-small"
+  random_small:
+    radius: { min: 10, max: 20 }
+    hop_count: 5
+    hop_pause_ms: { min: 15, max: 35 }
+    hold_ms: 200
+```
+
+**Key-omission rules (partial blocks):**
+
+- Omitting `random_small` entirely uses all defaults.
+- Providing `random_small` but omitting individual keys (e.g. only `radius`)
+  leaves the missing keys at their defaults.
+- Setting `hop_pause_ms.min == hop_pause_ms.max` produces a deterministic
+  fixed pause rather than a random one.
 
 ### Tuning the human-curve look
 

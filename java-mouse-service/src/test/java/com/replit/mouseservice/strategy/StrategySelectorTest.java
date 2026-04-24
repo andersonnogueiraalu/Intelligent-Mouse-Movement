@@ -13,7 +13,8 @@ class StrategySelectorTest {
 
     private static MovementConfig cfg(String strategy, List<MovementConfig.WeightedStrategy> mix) {
         return new MovementConfig(strategy, MovementConfig.IntervalConfig.defaults(), "subtle", mix,
-                MovementConfig.HumanCurveConfig.defaults());
+                MovementConfig.HumanCurveConfig.defaults(),
+                MovementConfig.RandomSmallConfig.defaults());
     }
 
     @Test
